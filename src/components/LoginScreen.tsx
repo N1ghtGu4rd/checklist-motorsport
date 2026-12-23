@@ -7,6 +7,10 @@ export interface AuthenticatedUser {
   id: string;
   username: string;
   displayName: string;
+  email?: string;
+  phone?: string;
+  location?: string;
+  bio?: string;
   role: "admin" | "user";
 }
 

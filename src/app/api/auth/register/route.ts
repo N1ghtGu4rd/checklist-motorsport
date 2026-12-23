@@ -45,17 +45,15 @@ export async function POST(request: NextRequest) {
       role: "user",
     });
 
-    const sessionUser = {
+    await setSessionCookie({
       id: created.id,
       username: created.username,
       displayName: created.displayName,
       role: created.role,
-    };
-
-    await setSessionCookie(sessionUser);
+    });
 
     return NextResponse.json(
-      { user: sessionUser, storageMode: getStorageMode() },
+      { user: created, storageMode: getStorageMode() },
       { status: 201 }
     );
   } catch (err) {

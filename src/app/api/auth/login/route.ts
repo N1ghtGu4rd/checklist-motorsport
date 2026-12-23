@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { setSessionCookie, verifyPassword } from "@/lib/auth";
-import { findUserByUsername, getStorageMode } from "@/lib/db";
+import { findUserByUsername, getStorageMode, toPublicUser } from "@/lib/db";
 
 export async function POST(request: NextRequest) {
   try {
@@ -26,17 +26,15 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const sessionUser = {
+    await setSessionCookie({
       id: user.id,
       username: user.username,
       displayName: user.display_name,
       role: user.role,
-    };
-
-    await setSessionCookie(sessionUser);
+    });
 
     return NextResponse.json({
-      user: sessionUser,
+      user: toPublicUser(user),
       storageMode: getStorageMode(),
     });
   } catch (err) {

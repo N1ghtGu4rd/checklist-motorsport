@@ -2,20 +2,28 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
+  Check,
   Database,
-  KeyRound,
+  Edit3,
   Loader2,
-  Shield,
+  Mail,
+  MapPin,
+  Phone,
   Trash2,
   UserPlus,
   Users,
   X,
 } from "lucide-react";
+import { AuthenticatedUser } from "./LoginScreen";
 
 interface AdminUserRow {
   id: string;
   username: string;
   displayName: string;
+  email: string;
+  phone: string;
+  location: string;
+  bio: string;
   role: "admin" | "user";
   createdAt: string;
   vehicleCount?: number;
@@ -27,6 +35,7 @@ interface AdminUsersModalProps {
   currentUserId: string;
   storageMode: string;
   onClose: () => void;
+  onSelfUpdated?: (user: AuthenticatedUser) => void;
 }
 
 export function AdminUsersModal({
@@ -34,18 +43,33 @@ export function AdminUsersModal({
   currentUserId,
   storageMode,
   onClose,
+  onSelfUpdated,
 }: AdminUsersModalProps) {
   const [users, setUsers] = useState<AdminUserRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
-  // New user form
+  // Create user form
   const [username, setUsername] = useState("");
   const [displayName, setDisplayName] = useState("");
+  const [email, setEmail] = useState("");
+  const [location, setLocation] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<"user" | "admin">("user");
   const [creating, setCreating] = useState(false);
+
+  // Full inline edit state for any user
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editUsername, setEditUsername] = useState("");
+  const [editDisplayName, setEditDisplayName] = useState("");
+  const [editEmail, setEditEmail] = useState("");
+  const [editPhone, setEditPhone] = useState("");
+  const [editLocation, setEditLocation] = useState("");
+  const [editBio, setEditBio] = useState("");
+  const [editRole, setEditRole] = useState<"user" | "admin">("user");
+  const [editPassword, setEditPassword] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
 
   const loadUsers = useCallback(async () => {
     setLoading(true);
@@ -67,10 +91,61 @@ export function AdminUsersModal({
     if (open) {
       loadUsers();
       setSuccess(null);
+      setEditingId(null);
     }
   }, [open, loadUsers]);
 
   if (!open) return null;
+
+  function startEdit(u: AdminUserRow) {
+    setEditingId(u.id);
+    setEditUsername(u.username);
+    setEditDisplayName(u.displayName);
+    setEditEmail(u.email ?? "");
+    setEditPhone(u.phone ?? "");
+    setEditLocation(u.location ?? "");
+    setEditBio(u.bio ?? "");
+    setEditRole(u.role);
+    setEditPassword("");
+    setError(null);
+    setSuccess(null);
+  }
+
+  async function handleSaveEdit(e: React.FormEvent, userId: string) {
+    e.preventDefault();
+    setSavingEdit(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      const res = await fetch(`/api/admin/users/${userId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: editUsername,
+          displayName: editDisplayName,
+          email: editEmail,
+          phone: editPhone,
+          location: editLocation,
+          bio: editBio,
+          role: editRole,
+          ...(editPassword ? { password: editPassword } : {}),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "No se pudo actualizar el usuario.");
+        return;
+      }
+      if (userId === currentUserId && data.user && onSelfUpdated) {
+        onSelfUpdated(data.user);
+      }
+      setEditingId(null);
+      setSuccess(`Datos de @${data.user?.username || editUsername} actualizados.`);
+      await loadUsers();
+    } finally {
+      setSavingEdit(false);
+    }
+  }
 
   async function handleCreateUser(e: React.FormEvent) {
     e.preventDefault();
@@ -81,7 +156,14 @@ export function AdminUsersModal({
       const res = await fetch("/api/admin/users", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, displayName, password, role }),
+        body: JSON.stringify({
+          username,
+          displayName,
+          email,
+          location,
+          password,
+          role,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -90,49 +172,14 @@ export function AdminUsersModal({
       }
       setUsername("");
       setDisplayName("");
+      setEmail("");
+      setLocation("");
       setPassword("");
       setRole("user");
       setSuccess(`Usuario @${data.user.username} creado correctamente.`);
       await loadUsers();
     } finally {
       setCreating(false);
-    }
-  }
-
-  async function handleChangePassword(user: AdminUserRow) {
-    const nextPassword = window.prompt(
-      `Nueva contraseña para @${user.username} (mínimo 6 caracteres):`
-    );
-    if (!nextPassword) return;
-    setError(null);
-    setSuccess(null);
-    const res = await fetch(`/api/admin/users/${user.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password: nextPassword }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setError(data.error || "No se pudo cambiar la contraseña.");
-    } else {
-      setSuccess(`Contraseña de @${user.username} actualizada.`);
-    }
-  }
-
-  async function handleToggleRole(user: AdminUserRow) {
-    const nextRole = user.role === "admin" ? "user" : "admin";
-    setError(null);
-    setSuccess(null);
-    const res = await fetch(`/api/admin/users/${user.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ role: nextRole }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setError(data.error || "No se pudo cambiar el rol.");
-    } else {
-      await loadUsers();
     }
   }
 
@@ -153,6 +200,7 @@ export function AdminUsersModal({
     if (!res.ok) {
       setError(data.error || "No se pudo eliminar el usuario.");
     } else {
+      if (editingId === user.id) setEditingId(null);
       setSuccess(`Usuario @${user.username} eliminado.`);
       await loadUsers();
     }
@@ -160,7 +208,7 @@ export function AdminUsersModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#252c40] bg-[#111520] shadow-2xl">
+      <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#252c40] bg-[#111520] shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[#232a3d] px-6 py-4">
           <div className="flex items-center gap-2.5">
@@ -197,8 +245,9 @@ export function AdminUsersModal({
             </div>
           )}
           {success && (
-            <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-200">
-              {success}
+            <div className="flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-200">
+              <Check className="h-4 w-4 text-emerald-400" />
+              <span>{success}</span>
             </div>
           )}
 
@@ -211,20 +260,34 @@ export function AdminUsersModal({
               <UserPlus className="h-3.5 w-3.5 text-rose-400" />
               Crear nuevo usuario
             </h3>
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
               <input
                 type="text"
                 required
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="Usuario (ej. carlos)"
+                placeholder="Usuario * (ej. carlos)"
                 className="rounded-lg border border-[#252c40] bg-[#111623] px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-rose-500 focus:outline-none"
               />
               <input
                 type="text"
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="Nombre visible (opcional)"
+                placeholder="Nombre visible"
+                className="rounded-lg border border-[#252c40] bg-[#111623] px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-rose-500 focus:outline-none"
+              />
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="Email (opcional)"
+                className="rounded-lg border border-[#252c40] bg-[#111623] px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-rose-500 focus:outline-none"
+              />
+              <input
+                type="text"
+                value={location}
+                onChange={(e) => setLocation(e.target.value)}
+                placeholder="Ciudad / Taller (opcional)"
                 className="rounded-lg border border-[#252c40] bg-[#111623] px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-rose-500 focus:outline-none"
               />
               <input
@@ -233,19 +296,17 @@ export function AdminUsersModal({
                 minLength={6}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Contraseña (mín. 6 caracteres)"
+                placeholder="Contraseña * (mín. 6)"
                 className="rounded-lg border border-[#252c40] bg-[#111623] px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-rose-500 focus:outline-none"
               />
               <div className="flex gap-2">
                 <select
                   value={role}
-                  onChange={(e) =>
-                    setRole(e.target.value as "user" | "admin")
-                  }
+                  onChange={(e) => setRole(e.target.value as "user" | "admin")}
                   className="flex-1 rounded-lg border border-[#252c40] bg-[#111623] px-3 py-2 text-xs text-white focus:border-rose-500 focus:outline-none"
                 >
-                  <option value="user">Usuario estándar</option>
-                  <option value="admin">Administrador</option>
+                  <option value="user">Usuario</option>
+                  <option value="admin">Admin</option>
                 </select>
                 <button
                   type="submit"
@@ -259,7 +320,7 @@ export function AdminUsersModal({
             </div>
           </form>
 
-          {/* Users Table */}
+          {/* Users List */}
           <div>
             <h3 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
               Usuarios registrados ({users.length})
@@ -269,63 +330,87 @@ export function AdminUsersModal({
                 Cargando usuarios...
               </div>
             ) : (
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 {users.map((u) => {
                   const isSelf = u.id === currentUserId;
+                  const isEditing = editingId === u.id;
                   return (
                     <div
                       key={u.id}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#21283b] bg-[#141928] px-4 py-3"
+                      className="rounded-xl border border-[#21283b] bg-[#141928] p-4"
                     >
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-semibold text-white">
-                            {u.displayName}
-                          </span>
-                          <span className="font-mono text-xs text-slate-400">
-                            @{u.username}
-                          </span>
-                          <span
-                            className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
-                              u.role === "admin"
-                                ? "border-rose-500/40 bg-rose-500/15 text-rose-300"
-                                : "border-slate-600/40 bg-slate-700/30 text-slate-300"
-                            }`}
-                          >
-                            {u.role}
-                          </span>
-                          {isSelf && (
-                            <span className="text-[10px] text-emerald-400">
-                              (tú)
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-semibold text-white">
+                              {u.displayName}
                             </span>
+                            <span className="font-mono text-xs text-slate-400">
+                              @{u.username}
+                            </span>
+                            <span
+                              className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
+                                u.role === "admin"
+                                  ? "border-rose-500/40 bg-rose-500/15 text-rose-300"
+                                  : "border-slate-600/40 bg-slate-700/30 text-slate-300"
+                              }`}
+                            >
+                              {u.role}
+                            </span>
+                            {isSelf && (
+                              <span className="text-[10px] text-emerald-400">
+                                (tú)
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400">
+                            <span>
+                              {u.vehicleCount ?? 0} vehículos · {u.taskCount ?? 0} tareas
+                            </span>
+                            {u.email && (
+                              <span className="inline-flex items-center gap-1 text-slate-300">
+                                <Mail className="h-3 w-3 text-slate-500" />
+                                {u.email}
+                              </span>
+                            )}
+                            {u.phone && (
+                              <span className="inline-flex items-center gap-1 text-slate-300">
+                                <Phone className="h-3 w-3 text-slate-500" />
+                                {u.phone}
+                              </span>
+                            )}
+                            {u.location && (
+                              <span className="inline-flex items-center gap-1 text-slate-300">
+                                <MapPin className="h-3 w-3 text-slate-500" />
+                                {u.location}
+                              </span>
+                            )}
+                          </div>
+                          {u.bio && (
+                            <p className="mt-1 text-[11px] text-slate-400">
+                              {u.bio}
+                            </p>
                           )}
                         </div>
-                        <p className="mt-0.5 text-[11px] text-slate-400">
-                          {u.vehicleCount ?? 0} vehículos · {u.taskCount ?? 0} tareas
-                        </p>
-                      </div>
 
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => handleChangePassword(u)}
-                          title="Cambiar contraseña"
-                          className="inline-flex items-center gap-1 rounded-lg border border-[#2a334b] bg-[#0e121c] px-2.5 py-1.5 text-[11px] text-slate-300 hover:border-slate-500 hover:text-white"
-                        >
-                          <KeyRound className="h-3.5 w-3.5" />
-                          Clave
-                        </button>
-                        {!isSelf && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => handleToggleRole(u)}
-                              title="Cambiar rol"
-                              className="inline-flex items-center gap-1 rounded-lg border border-[#2a334b] bg-[#0e121c] px-2.5 py-1.5 text-[11px] text-slate-300 hover:border-slate-500 hover:text-white"
-                            >
-                              <Shield className="h-3.5 w-3.5" />
-                              {u.role === "admin" ? "Hacer User" : "Hacer Admin"}
-                            </button>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              isEditing ? setEditingId(null) : startEdit(u)
+                            }
+                            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition ${
+                              isEditing
+                                ? "border-rose-500/50 bg-rose-500/15 text-rose-200"
+                                : "border-[#2a334b] bg-[#0e121c] text-slate-200 hover:border-slate-500 hover:text-white"
+                            }`}
+                          >
+                            <Edit3 className="h-3.5 w-3.5" />
+                            {isEditing ? "Cerrar" : "Editar datos"}
+                          </button>
+
+                          {!isSelf && (
                             <button
                               type="button"
                               onClick={() => handleDeleteUser(u)}
@@ -334,9 +419,148 @@ export function AdminUsersModal({
                             >
                               <Trash2 className="h-4 w-4" />
                             </button>
-                          </>
-                        )}
+                          )}
+                        </div>
                       </div>
+
+                      {/* Full Inline User Editor */}
+                      {isEditing && (
+                        <form
+                          onSubmit={(e) => handleSaveEdit(e, u.id)}
+                          className="mt-4 space-y-3 border-t border-[#252d43] pt-4"
+                        >
+                          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                            <div>
+                              <label className="mb-1 block text-[11px] text-slate-400">
+                                Usuario *
+                              </label>
+                              <input
+                                type="text"
+                                required
+                                value={editUsername}
+                                onChange={(e) => setEditUsername(e.target.value)}
+                                className="w-full rounded-lg border border-[#252c40] bg-[#0b0e16] px-3 py-1.5 text-xs text-white focus:border-rose-500 focus:outline-none"
+                              />
+                            </div>
+                            <div>
+                              <label className="mb-1 block text-[11px] text-slate-400">
+                                Nombre visible *
+                              </label>
+                              <input
+                                type="text"
+                                required
+                                value={editDisplayName}
+                                onChange={(e) =>
+                                  setEditDisplayName(e.target.value)
+                                }
+                                className="w-full rounded-lg border border-[#252c40] bg-[#0b0e16] px-3 py-1.5 text-xs text-white focus:border-rose-500 focus:outline-none"
+                              />
+                            </div>
+                            <div>
+                              <label className="mb-1 block text-[11px] text-slate-400">
+                                Email
+                              </label>
+                              <input
+                                type="email"
+                                value={editEmail}
+                                onChange={(e) => setEditEmail(e.target.value)}
+                                placeholder="correo@ejemplo.com"
+                                className="w-full rounded-lg border border-[#252c40] bg-[#0b0e16] px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:border-rose-500 focus:outline-none"
+                              />
+                            </div>
+                            <div>
+                              <label className="mb-1 block text-[11px] text-slate-400">
+                                Teléfono
+                              </label>
+                              <input
+                                type="tel"
+                                value={editPhone}
+                                onChange={(e) => setEditPhone(e.target.value)}
+                                placeholder="+34 600 000 000"
+                                className="w-full rounded-lg border border-[#252c40] bg-[#0b0e16] px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:border-rose-500 focus:outline-none"
+                              />
+                            </div>
+                            <div>
+                              <label className="mb-1 block text-[11px] text-slate-400">
+                                Ciudad / Taller
+                              </label>
+                              <input
+                                type="text"
+                                value={editLocation}
+                                onChange={(e) => setEditLocation(e.target.value)}
+                                placeholder="Madrid"
+                                className="w-full rounded-lg border border-[#252c40] bg-[#0b0e16] px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:border-rose-500 focus:outline-none"
+                              />
+                            </div>
+                            <div>
+                              <label className="mb-1 block text-[11px] text-slate-400">
+                                Rol
+                              </label>
+                              <select
+                                value={editRole}
+                                disabled={isSelf}
+                                onChange={(e) =>
+                                  setEditRole(
+                                    e.target.value as "user" | "admin"
+                                  )
+                                }
+                                className="w-full rounded-lg border border-[#252c40] bg-[#0b0e16] px-3 py-1.5 text-xs text-white focus:border-rose-500 focus:outline-none disabled:opacity-50"
+                              >
+                                <option value="user">Usuario estándar</option>
+                                <option value="admin">Administrador</option>
+                              </select>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                            <div>
+                              <label className="mb-1 block text-[11px] text-slate-400">
+                                Bio / Notas
+                              </label>
+                              <input
+                                type="text"
+                                value={editBio}
+                                onChange={(e) => setEditBio(e.target.value)}
+                                placeholder="Notas sobre el usuario..."
+                                className="w-full rounded-lg border border-[#252c40] bg-[#0b0e16] px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:border-rose-500 focus:outline-none"
+                              />
+                            </div>
+                            <div>
+                              <label className="mb-1 block text-[11px] text-slate-400">
+                                Nueva contraseña (dejar vacío para no cambiar)
+                              </label>
+                              <input
+                                type="password"
+                                minLength={6}
+                                value={editPassword}
+                                onChange={(e) => setEditPassword(e.target.value)}
+                                placeholder="••••••••"
+                                className="w-full rounded-lg border border-[#252c40] bg-[#0b0e16] px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:border-rose-500 focus:outline-none"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="flex justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setEditingId(null)}
+                              className="rounded-lg border border-[#252c40] px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
+                            >
+                              Cancelar
+                            </button>
+                            <button
+                              type="submit"
+                              disabled={savingEdit}
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
+                            >
+                              {savingEdit && (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              )}
+                              Guardar cambios
+                            </button>
+                          </div>
+                        </form>
+                      )}
                     </div>
                   );
                 })}

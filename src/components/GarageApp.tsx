@@ -21,6 +21,7 @@ import {
   Shield,
   Sparkles,
   Trash2,
+  User,
   Wrench,
 } from "lucide-react";
 import {
@@ -38,6 +39,7 @@ import { AddTaskModal } from "./AddTaskModal";
 import { AiAssistantDrawer } from "./AiAssistantDrawer";
 import { AuthenticatedUser, LoginScreen } from "./LoginScreen";
 import { AdminUsersModal } from "./AdminUsersModal";
+import { ProfileModal } from "./ProfileModal";
 
 const NEXT_STATUS: Record<TaskStatus, TaskStatus> = {
   todo: "in_progress",
@@ -79,6 +81,7 @@ export function GarageApp() {
   const [editingTask, setEditingTask] = useState<ChecklistItem | null>(null);
   const [aiOpen, setAiOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
 
   const loadGarage = useCallback(async () => {
     setLoading(true);
@@ -364,6 +367,15 @@ export function GarageApp() {
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              onClick={() => setProfileOpen(true)}
+              title="Gestionar mi perfil"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#232a3d] bg-[#121622] px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-slate-500 hover:text-white"
+            >
+              <User className="h-3.5 w-3.5 text-rose-400" />
+              <span className="hidden sm:inline">Mi perfil</span>
+            </button>
+
             {user.role === "admin" && (
               <button
                 onClick={() => setAdminOpen(true)}
@@ -1022,12 +1034,20 @@ export function GarageApp() {
         onAddTasks={handleAddAiTasks}
       />
 
+      <ProfileModal
+        open={profileOpen}
+        user={user}
+        onClose={() => setProfileOpen(false)}
+        onUpdated={(updated) => setUser(updated)}
+      />
+
       {user.role === "admin" && (
         <AdminUsersModal
           open={adminOpen}
           currentUserId={user.id}
           storageMode={storageMode}
           onClose={() => setAdminOpen(false)}
+          onSelfUpdated={(updated) => setUser(updated)}
         />
       )}
     </div>

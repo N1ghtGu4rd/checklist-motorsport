@@ -10,6 +10,10 @@ export interface DbUser {
   id: string;
   username: string;
   display_name: string;
+  email: string;
+  phone: string;
+  location: string;
+  bio: string;
   password_hash: string;
   role: UserRole;
   created_at: string;
@@ -19,10 +23,28 @@ export interface PublicUser {
   id: string;
   username: string;
   displayName: string;
+  email: string;
+  phone: string;
+  location: string;
+  bio: string;
   role: UserRole;
   createdAt: string;
   vehicleCount?: number;
   taskCount?: number;
+}
+
+export function toPublicUser(u: DbUser): PublicUser {
+  return {
+    id: u.id,
+    username: u.username,
+    displayName: u.display_name || u.username,
+    email: u.email ?? "",
+    phone: u.phone ?? "",
+    location: u.location ?? "",
+    bio: u.bio ?? "",
+    role: u.role,
+    createdAt: u.created_at,
+  };
 }
 
 export type StorageMode = "postgres" | "local-file" | "memory";
@@ -83,10 +105,19 @@ async function ensurePostgresReady(): Promise<Pool> {
           id TEXT PRIMARY KEY,
           username TEXT UNIQUE NOT NULL,
           display_name TEXT NOT NULL,
+          email TEXT NOT NULL DEFAULT '',
+          phone TEXT NOT NULL DEFAULT '',
+          location TEXT NOT NULL DEFAULT '',
+          bio TEXT NOT NULL DEFAULT '',
           password_hash TEXT NOT NULL,
           role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'user')),
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
+
+        ALTER TABLE app_users ADD COLUMN IF NOT EXISTS email TEXT NOT NULL DEFAULT '';
+        ALTER TABLE app_users ADD COLUMN IF NOT EXISTS phone TEXT NOT NULL DEFAULT '';
+        ALTER TABLE app_users ADD COLUMN IF NOT EXISTS location TEXT NOT NULL DEFAULT '';
+        ALTER TABLE app_users ADD COLUMN IF NOT EXISTS bio TEXT NOT NULL DEFAULT '';
 
         CREATE TABLE IF NOT EXISTS app_vehicles (
           id TEXT PRIMARY KEY,
@@ -227,6 +258,10 @@ function createSeededLocalStore(): LocalStore {
         id: adminId,
         username: DEFAULT_ADMIN_USERNAME,
         display_name: "Administrador",
+        email: "",
+        phone: "",
+        location: "",
+        bio: "",
         password_hash: hashPassword(DEFAULT_ADMIN_PASSWORD),
         role: "admin",
         created_at: now,
@@ -254,6 +289,10 @@ function readLocalStore(): LocalStore {
             id: crypto.randomUUID(),
             username: DEFAULT_ADMIN_USERNAME,
             display_name: "Administrador",
+            email: "",
+            phone: "",
+            location: "",
+            bio: "",
             password_hash: hashPassword(DEFAULT_ADMIN_PASSWORD),
             role: "admin",
             created_at: new Date().toISOString(),
@@ -292,7 +331,7 @@ export async function findUserByUsername(username: string): Promise<DbUser | nul
   if (getConnectionString()) {
     const pool = await ensurePostgresReady();
     const res = await pool.query<DbUser>(
-      `SELECT id, username, display_name, password_hash, role, created_at::text
+      `SELECT id, username, display_name, email, phone, location, bio, password_hash, role, created_at::text
        FROM app_users WHERE username = $1 LIMIT 1`,
       [clean]
     );
@@ -306,7 +345,7 @@ export async function findUserById(id: string): Promise<DbUser | null> {
   if (getConnectionString()) {
     const pool = await ensurePostgresReady();
     const res = await pool.query<DbUser>(
-      `SELECT id, username, display_name, password_hash, role, created_at::text
+      `SELECT id, username, display_name, email, phone, location, bio, password_hash, role, created_at::text
        FROM app_users WHERE id = $1 LIMIT 1`,
       [id]
     );
@@ -320,10 +359,18 @@ export async function createUser(input: {
   username: string;
   password: string;
   displayName?: string;
+  email?: string;
+  phone?: string;
+  location?: string;
+  bio?: string;
   role?: UserRole;
 }): Promise<PublicUser> {
   const cleanUsername = input.username.trim().toLowerCase();
   const displayName = (input.displayName || input.username).trim();
+  const email = (input.email ?? "").trim();
+  const phone = (input.phone ?? "").trim();
+  const location = (input.location ?? "").trim();
+  const bio = (input.bio ?? "").trim();
   const role: UserRole = input.role === "admin" ? "admin" : "user";
   const id = crypto.randomUUID();
   const passwordHash = hashPassword(input.password);
@@ -332,14 +379,18 @@ export async function createUser(input: {
   if (getConnectionString()) {
     const pool = await ensurePostgresReady();
     await pool.query(
-      `INSERT INTO app_users (id, username, display_name, password_hash, role)
-       VALUES ($1, $2, $3, $4, $5)`,
-      [id, cleanUsername, displayName, passwordHash, role]
+      `INSERT INTO app_users (id, username, display_name, email, phone, location, bio, password_hash, role)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [id, cleanUsername, displayName, email, phone, location, bio, passwordHash, role]
     );
     return {
       id,
       username: cleanUsername,
       displayName,
+      email,
+      phone,
+      location,
+      bio,
       role,
       createdAt: now,
     };
@@ -353,6 +404,10 @@ export async function createUser(input: {
     id,
     username: cleanUsername,
     display_name: displayName,
+    email,
+    phone,
+    location,
+    bio,
     password_hash: passwordHash,
     role,
     created_at: now,
@@ -362,6 +417,10 @@ export async function createUser(input: {
     id,
     username: cleanUsername,
     displayName,
+    email,
+    phone,
+    location,
+    bio,
     role,
     createdAt: now,
   };
@@ -374,6 +433,10 @@ export async function listAllUsers(): Promise<PublicUser[]> {
       id: string;
       username: string;
       display_name: string;
+      email: string;
+      phone: string;
+      location: string;
+      bio: string;
       role: UserRole;
       created_at: string;
       vehicle_count: string;
@@ -383,6 +446,10 @@ export async function listAllUsers(): Promise<PublicUser[]> {
         u.id,
         u.username,
         u.display_name,
+        u.email,
+        u.phone,
+        u.location,
+        u.bio,
         u.role,
         u.created_at::text,
         (SELECT COUNT(*) FROM app_vehicles v WHERE v.user_id = u.id) AS vehicle_count,
@@ -394,6 +461,10 @@ export async function listAllUsers(): Promise<PublicUser[]> {
       id: r.id,
       username: r.username,
       displayName: r.display_name,
+      email: r.email ?? "",
+      phone: r.phone ?? "",
+      location: r.location ?? "",
+      bio: r.bio ?? "",
       role: r.role,
       createdAt: r.created_at,
       vehicleCount: Number(r.vehicle_count) || 0,
@@ -406,6 +477,10 @@ export async function listAllUsers(): Promise<PublicUser[]> {
     id: u.id,
     username: u.username,
     displayName: u.display_name,
+    email: u.email ?? "",
+    phone: u.phone ?? "",
+    location: u.location ?? "",
+    bio: u.bio ?? "",
     role: u.role,
     createdAt: u.created_at,
     vehicleCount: store.vehicles.filter((v) => v.user_id === u.id).length,
@@ -413,16 +488,64 @@ export async function listAllUsers(): Promise<PublicUser[]> {
   }));
 }
 
-export async function updateUserByAdmin(
+export interface UpdateUserPatch {
+  username?: string;
+  displayName?: string;
+  email?: string;
+  phone?: string;
+  location?: string;
+  bio?: string;
+  role?: UserRole;
+  password?: string;
+}
+
+export async function updateUserRecord(
   userId: string,
-  patch: { role?: UserRole; password?: string; displayName?: string }
-): Promise<boolean> {
+  patch: UpdateUserPatch
+): Promise<PublicUser | null> {
+  const cleanUsername =
+    patch.username !== undefined ? patch.username.trim().toLowerCase() : undefined;
+
   if (getConnectionString()) {
     const pool = await ensurePostgresReady();
+    if (cleanUsername !== undefined) {
+      const dup = await pool.query(
+        `SELECT id FROM app_users WHERE username = $1 AND id <> $2 LIMIT 1`,
+        [cleanUsername, userId]
+      );
+      if (dup.rows.length > 0) {
+        throw new Error("DUPLICATE_USERNAME");
+      }
+    }
+
     const sets: string[] = [];
     const values: unknown[] = [];
     let idx = 1;
-    if (patch.role) {
+    if (cleanUsername !== undefined) {
+      sets.push(`username = $${idx++}`);
+      values.push(cleanUsername);
+    }
+    if (patch.displayName !== undefined) {
+      sets.push(`display_name = $${idx++}`);
+      values.push(patch.displayName.trim());
+    }
+    if (patch.email !== undefined) {
+      sets.push(`email = $${idx++}`);
+      values.push(patch.email.trim());
+    }
+    if (patch.phone !== undefined) {
+      sets.push(`phone = $${idx++}`);
+      values.push(patch.phone.trim());
+    }
+    if (patch.location !== undefined) {
+      sets.push(`location = $${idx++}`);
+      values.push(patch.location.trim());
+    }
+    if (patch.bio !== undefined) {
+      sets.push(`bio = $${idx++}`);
+      values.push(patch.bio.trim());
+    }
+    if (patch.role !== undefined) {
       sets.push(`role = $${idx++}`);
       values.push(patch.role);
     }
@@ -430,27 +553,39 @@ export async function updateUserByAdmin(
       sets.push(`password_hash = $${idx++}`);
       values.push(hashPassword(patch.password));
     }
-    if (patch.displayName) {
-      sets.push(`display_name = $${idx++}`);
-      values.push(patch.displayName.trim());
+
+    if (sets.length > 0) {
+      values.push(userId);
+      const res = await pool.query(
+        `UPDATE app_users SET ${sets.join(", ")} WHERE id = $${idx}`,
+        values
+      );
+      if ((res.rowCount ?? 0) === 0) return null;
     }
-    if (sets.length === 0) return true;
-    values.push(userId);
-    const res = await pool.query(
-      `UPDATE app_users SET ${sets.join(", ")} WHERE id = $${idx}`,
-      values
-    );
-    return (res.rowCount ?? 0) > 0;
+
+    const updated = await findUserById(userId);
+    return updated ? toPublicUser(updated) : null;
   }
 
   const store = readLocalStore();
   const user = store.users.find((u) => u.id === userId);
-  if (!user) return false;
-  if (patch.role) user.role = patch.role;
+  if (!user) return null;
+
+  if (cleanUsername !== undefined) {
+    if (store.users.some((u) => u.username === cleanUsername && u.id !== userId)) {
+      throw new Error("DUPLICATE_USERNAME");
+    }
+    user.username = cleanUsername;
+  }
+  if (patch.displayName !== undefined) user.display_name = patch.displayName.trim();
+  if (patch.email !== undefined) user.email = patch.email.trim();
+  if (patch.phone !== undefined) user.phone = patch.phone.trim();
+  if (patch.location !== undefined) user.location = patch.location.trim();
+  if (patch.bio !== undefined) user.bio = patch.bio.trim();
+  if (patch.role !== undefined) user.role = patch.role;
   if (patch.password) user.password_hash = hashPassword(patch.password);
-  if (patch.displayName) user.display_name = patch.displayName.trim();
   writeLocalStore(store);
-  return true;
+  return toPublicUser(user);
 }
 
 export async function deleteUserById(userId: string): Promise<boolean> {

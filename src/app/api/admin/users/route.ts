@@ -23,6 +23,10 @@ export async function POST(request: NextRequest) {
       username?: string;
       password?: string;
       displayName?: string;
+      email?: string;
+      phone?: string;
+      location?: string;
+      bio?: string;
       role?: UserRole;
     };
 
@@ -57,6 +61,10 @@ export async function POST(request: NextRequest) {
       username,
       password,
       displayName: displayName || username,
+      email: body.email,
+      phone: body.phone,
+      location: body.location,
+      bio: body.bio,
       role,
     });
 
