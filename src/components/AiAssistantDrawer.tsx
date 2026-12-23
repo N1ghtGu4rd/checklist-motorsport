@@ -60,6 +60,12 @@ export function AiAssistantDrawer({
 
   async function runQuery(queryText: string) {
     if (!queryText.trim() || !vehicle) return;
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      setError(
+        "Sin cobertura: el Asistente IA necesita conexión a internet para buscar datos técnicos. Puedes seguir usando tu checklist offline y se sincronizará al recuperar señal."
+      );
+      return;
+    }
     setPrompt(queryText);
     setLoading(true);
     setError(null);

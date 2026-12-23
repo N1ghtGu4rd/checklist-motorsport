@@ -16,12 +16,15 @@ import {
   Loader2,
   LogOut,
   Plus,
+  RefreshCw,
   RotateCcw,
   Search,
   Shield,
   Sparkles,
   Trash2,
   User,
+  Wifi,
+  WifiOff,
   Wrench,
 } from "lucide-react";
 import {
@@ -40,6 +43,14 @@ import { AiAssistantDrawer } from "./AiAssistantDrawer";
 import { AuthenticatedUser, LoginScreen } from "./LoginScreen";
 import { AdminUsersModal } from "./AdminUsersModal";
 import { ProfileModal } from "./ProfileModal";
+import {
+  clearOfflineData,
+  enqueueSyncOperation,
+  flushSyncQueue,
+  listSyncQueue,
+  loadOfflineSnapshot,
+  saveOfflineSnapshot,
+} from "@/lib/offline-db";
 
 const NEXT_STATUS: Record<TaskStatus, TaskStatus> = {
   todo: "in_progress",
@@ -83,6 +94,11 @@ export function GarageApp() {
   const [adminOpen, setAdminOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
 
+  // Offline & Sync State
+  const [isOnline, setIsOnline] = useState(true);
+  const [pendingSyncCount, setPendingSyncCount] = useState(0);
+  const [isSyncing, setIsSyncing] = useState(false);
+
   const loadGarage = useCallback(async () => {
     setLoading(true);
     try {
@@ -96,29 +112,109 @@ export function GarageApp() {
           vehicles: Vehicle[];
           tasks: ChecklistItem[];
         };
-        setVehicles(data.vehicles ?? []);
-        setTasks(data.tasks ?? []);
+        const nextVehicles = data.vehicles ?? [];
+        const nextTasks = data.tasks ?? [];
+        setVehicles(nextVehicles);
+        setTasks(nextTasks);
+        await saveOfflineSnapshot({ vehicles: nextVehicles, tasks: nextTasks });
         setSelectedVehicleId((prev) => {
-          if (prev && data.vehicles.some((v) => v.id === prev)) return prev;
-          return data.vehicles[0]?.id ?? null;
+          if (prev && nextVehicles.some((v) => v.id === prev)) return prev;
+          return nextVehicles[0]?.id ?? null;
         });
       }
+    } catch {
+      // Offline fallback: load last snapshot from IndexedDB
+      const snap = await loadOfflineSnapshot();
+      setVehicles(snap.vehicles);
+      setTasks(snap.tasks);
+      setSelectedVehicleId((prev) => {
+        if (prev && snap.vehicles.some((v) => v.id === prev)) return prev;
+        return snap.vehicles[0]?.id ?? null;
+      });
     } finally {
       setLoading(false);
     }
   }, []);
 
+  const syncPendingAndRefresh = useCallback(async () => {
+    if (typeof navigator !== "undefined" && !navigator.onLine) return;
+    setIsSyncing(true);
+    try {
+      const result = await flushSyncQueue();
+      setPendingSyncCount(result.remaining);
+      if (result.authExpired) {
+        setUser(null);
+        return;
+      }
+      if (result.synced > 0) {
+        await loadGarage();
+      }
+    } finally {
+      setIsSyncing(false);
+    }
+  }, [loadGarage]);
+
+  // Listen to browser online/offline transitions
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    setIsOnline(navigator.onLine);
+
+    const handleOnline = () => {
+      setIsOnline(true);
+      syncPendingAndRefresh();
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
+    };
+
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+  }, [syncPendingAndRefresh]);
+
   useEffect(() => {
     (async () => {
       try {
+        const queued = await listSyncQueue();
+        setPendingSyncCount(queued.length);
+
+        if (typeof navigator !== "undefined" && !navigator.onLine) {
+          const snap = await loadOfflineSnapshot();
+          if (snap.user) {
+            setUser(snap.user);
+            setVehicles(snap.vehicles);
+            setTasks(snap.tasks);
+            setSelectedVehicleId(snap.vehicles[0]?.id ?? null);
+          }
+          return;
+        }
+
         const res = await fetch("/api/auth/me");
         if (res.ok) {
           const data = await res.json();
           setUser(data.user ?? null);
           setStorageMode(data.storageMode ?? "local-file");
           if (data.user) {
+            await saveOfflineSnapshot({ user: data.user });
+            if (queued.length > 0) {
+              const syncRes = await flushSyncQueue();
+              setPendingSyncCount(syncRes.remaining);
+            }
             await loadGarage();
           }
+        }
+      } catch {
+        // Network unreachable even if navigator.onLine is true (poor signal)
+        setIsOnline(false);
+        const snap = await loadOfflineSnapshot();
+        if (snap.user) {
+          setUser(snap.user);
+          setVehicles(snap.vehicles);
+          setTasks(snap.tasks);
+          setSelectedVehicleId(snap.vehicles[0]?.id ?? null);
         }
       } finally {
         setAuthChecked(true);
@@ -205,7 +301,13 @@ export function GarageApp() {
   }
 
   async function handleLogout() {
-    await fetch("/api/auth/logout", { method: "POST" });
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } catch {
+      // ignore if offline
+    }
+    await clearOfflineData();
+    setPendingSyncCount(0);
     setUser(null);
     setVehicles([]);
     setTasks([]);
@@ -215,16 +317,48 @@ export function GarageApp() {
   async function handleCreateVehicle(
     payload: Omit<Vehicle, "id" | "created_at">
   ) {
-    const res = await fetch("/api/vehicles", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    if (res.ok) {
-      const { vehicle } = (await res.json()) as { vehicle: Vehicle };
-      setVehicles((prev) => [vehicle, ...prev]);
-      setSelectedVehicleId(vehicle.id);
+    const tempId = `offline-v-${crypto.randomUUID()}`;
+    const optimistic: Vehicle = {
+      ...payload,
+      id: tempId,
+      created_at: new Date().toISOString(),
+    };
+
+    const nextVehicles = [optimistic, ...vehicles];
+    setVehicles(nextVehicles);
+    setSelectedVehicleId(tempId);
+    await saveOfflineSnapshot({ vehicles: nextVehicles });
+
+    if (isOnline) {
+      try {
+        const res = await fetch("/api/vehicles", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (res.ok) {
+          const { vehicle } = (await res.json()) as { vehicle: Vehicle };
+          setVehicles((prev) => {
+            const replaced = prev.map((v) => (v.id === tempId ? vehicle : v));
+            saveOfflineSnapshot({ vehicles: replaced });
+            return replaced;
+          });
+          setSelectedVehicleId((prev) => (prev === tempId ? vehicle.id : prev));
+          return;
+        }
+      } catch {
+        setIsOnline(false);
+      }
     }
+
+    const count = await enqueueSyncOperation({
+      id: crypto.randomUUID(),
+      createdAt: Date.now(),
+      type: "create_vehicle",
+      tempId,
+      payload,
+    });
+    setPendingSyncCount(count);
   }
 
   async function handleDeleteVehicle(vehicle: Vehicle) {
@@ -235,19 +369,34 @@ export function GarageApp() {
     ) {
       return;
     }
-    const res = await fetch(`/api/vehicles/${vehicle.id}`, {
-      method: "DELETE",
-    });
-    if (res.ok) {
-      setVehicles((prev) => {
-        const next = prev.filter((v) => v.id !== vehicle.id);
-        if (selectedVehicleId === vehicle.id) {
-          setSelectedVehicleId(next[0]?.id ?? null);
-        }
-        return next;
-      });
-      setTasks((prev) => prev.filter((t) => t.vehicle_id !== vehicle.id));
+
+    const nextVehicles = vehicles.filter((v) => v.id !== vehicle.id);
+    const nextTasks = tasks.filter((t) => t.vehicle_id !== vehicle.id);
+    setVehicles(nextVehicles);
+    setTasks(nextTasks);
+    if (selectedVehicleId === vehicle.id) {
+      setSelectedVehicleId(nextVehicles[0]?.id ?? null);
     }
+    await saveOfflineSnapshot({ vehicles: nextVehicles, tasks: nextTasks });
+
+    if (isOnline && !vehicle.id.startsWith("offline-")) {
+      try {
+        const res = await fetch(`/api/vehicles/${vehicle.id}`, {
+          method: "DELETE",
+        });
+        if (res.ok) return;
+      } catch {
+        setIsOnline(false);
+      }
+    }
+
+    const count = await enqueueSyncOperation({
+      id: crypto.randomUUID(),
+      createdAt: Date.now(),
+      type: "delete_vehicle",
+      vehicleId: vehicle.id,
+    });
+    setPendingSyncCount(count);
   }
 
   async function handleSaveTask(
@@ -255,45 +404,88 @@ export function GarageApp() {
     existingId?: string
   ) {
     if (existingId) {
-      const res = await fetch(`/api/tasks/${existingId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      if (res.ok) {
-        setTasks((prev) =>
-          prev.map((t) => (t.id === existingId ? { ...t, ...payload } : t))
-        );
+      const nextTasks = tasks.map((t) =>
+        t.id === existingId ? { ...t, ...payload } : t
+      );
+      setTasks(nextTasks);
+      await saveOfflineSnapshot({ tasks: nextTasks });
+
+      if (isOnline && !existingId.startsWith("offline-")) {
+        try {
+          const res = await fetch(`/api/tasks/${existingId}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          if (res.ok) return;
+        } catch {
+          setIsOnline(false);
+        }
       }
+
+      const count = await enqueueSyncOperation({
+        id: crypto.randomUUID(),
+        createdAt: Date.now(),
+        type: "update_task",
+        taskId: existingId,
+        patch: payload,
+      });
+      setPendingSyncCount(count);
     } else {
-      const res = await fetch("/api/tasks", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items: [payload] }),
-      });
-      if (res.ok) {
-        const { tasks: created } = (await res.json()) as {
-          tasks: ChecklistItem[];
-        };
-        setTasks((prev) => [...created, ...prev]);
-      }
+      await handleAddAiTasks([payload]);
     }
   }
 
   async function handleAddAiTasks(
     items: Omit<ChecklistItem, "id" | "created_at">[]
   ) {
-    const res = await fetch("/api/tasks", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ items }),
-    });
-    if (res.ok) {
-      const { tasks: created } = (await res.json()) as {
-        tasks: ChecklistItem[];
-      };
-      setTasks((prev) => [...created, ...prev]);
+    const now = new Date().toISOString();
+    const tempIds = items.map(() => `offline-t-${crypto.randomUUID()}`);
+    const optimistic: ChecklistItem[] = items.map((item, i) => ({
+      ...item,
+      id: tempIds[i],
+      created_at: now,
+    }));
+
+    const nextTasks = [...optimistic, ...tasks];
+    setTasks(nextTasks);
+    await saveOfflineSnapshot({ tasks: nextTasks });
+
+    const hasOfflineVehicle = items.some((i) =>
+      i.vehicle_id.startsWith("offline-")
+    );
+    if (isOnline && !hasOfflineVehicle) {
+      try {
+        const res = await fetch("/api/tasks", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ items }),
+        });
+        if (res.ok) {
+          const { tasks: created } = (await res.json()) as {
+            tasks: ChecklistItem[];
+          };
+          setTasks((prev) => {
+            const tempSet = new Set(tempIds);
+            const replaced = [...created, ...prev.filter((t) => !tempSet.has(t.id))];
+            saveOfflineSnapshot({ tasks: replaced });
+            return replaced;
+          });
+          return;
+        }
+      } catch {
+        setIsOnline(false);
+      }
     }
+
+    const count = await enqueueSyncOperation({
+      id: crypto.randomUUID(),
+      createdAt: Date.now(),
+      type: "create_tasks",
+      tempIds,
+      items,
+    });
+    setPendingSyncCount(count);
   }
 
   async function handleChangeStatus(
@@ -304,19 +496,56 @@ export function GarageApp() {
       status: nextStatus,
       completed_at: nextStatus === "done" ? new Date().toISOString() : null,
     };
-    setTasks((prev) =>
-      prev.map((t) => (t.id === task.id ? { ...t, ...patch } : t))
+    const nextTasks = tasks.map((t) =>
+      t.id === task.id ? { ...t, ...patch } : t
     );
-    await fetch(`/api/tasks/${task.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(patch),
+    setTasks(nextTasks);
+    await saveOfflineSnapshot({ tasks: nextTasks });
+
+    if (isOnline && !task.id.startsWith("offline-")) {
+      try {
+        const res = await fetch(`/api/tasks/${task.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(patch),
+        });
+        if (res.ok) return;
+      } catch {
+        setIsOnline(false);
+      }
+    }
+
+    const count = await enqueueSyncOperation({
+      id: crypto.randomUUID(),
+      createdAt: Date.now(),
+      type: "update_task",
+      taskId: task.id,
+      patch,
     });
+    setPendingSyncCount(count);
   }
 
   async function handleDeleteTask(taskId: string) {
-    setTasks((prev) => prev.filter((t) => t.id !== taskId));
-    await fetch(`/api/tasks/${taskId}`, { method: "DELETE" });
+    const nextTasks = tasks.filter((t) => t.id !== taskId);
+    setTasks(nextTasks);
+    await saveOfflineSnapshot({ tasks: nextTasks });
+
+    if (isOnline && !taskId.startsWith("offline-")) {
+      try {
+        const res = await fetch(`/api/tasks/${taskId}`, { method: "DELETE" });
+        if (res.ok) return;
+      } catch {
+        setIsOnline(false);
+      }
+    }
+
+    const count = await enqueueSyncOperation({
+      id: crypto.randomUUID(),
+      createdAt: Date.now(),
+      type: "delete_task",
+      taskId,
+    });
+    setPendingSyncCount(count);
   }
 
   if (!authChecked) {
@@ -334,6 +563,7 @@ export function GarageApp() {
         onSuccess={async (loggedUser, mode) => {
           setUser(loggedUser);
           setStorageMode(mode);
+          await saveOfflineSnapshot({ user: loggedUser });
           await loadGarage();
         }}
       />
@@ -367,6 +597,44 @@ export function GarageApp() {
           </div>
 
           <div className="flex items-center gap-2">
+            {/* Offline / Sync Status Pill */}
+            {!isOnline ? (
+              <span
+                title="Guardando cambios en local (IndexedDB). Se sincronizarán al recuperar cobertura."
+                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-amber-200"
+              >
+                <WifiOff className="h-3.5 w-3.5 text-amber-400" />
+                <span className="hidden sm:inline">Sin cobertura</span>
+                {pendingSyncCount > 0 && (
+                  <span className="rounded bg-amber-500/30 px-1 font-mono text-[10px]">
+                    {pendingSyncCount}
+                  </span>
+                )}
+              </span>
+            ) : isSyncing ? (
+              <span className="inline-flex items-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-sky-200">
+                <RefreshCw className="h-3.5 w-3.5 animate-spin text-sky-400" />
+                <span className="hidden sm:inline">Sincronizando...</span>
+              </span>
+            ) : pendingSyncCount > 0 ? (
+              <button
+                onClick={syncPendingAndRefresh}
+                title="Sincronizar cambios locales pendientes"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-sky-200 hover:bg-sky-500/25"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span>Sincronizar ({pendingSyncCount})</span>
+              </button>
+            ) : (
+              <span
+                title="Conectado y sincronizado (modo offline PWA listo)"
+                className="hidden items-center gap-1.5 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] font-medium text-emerald-300 md:inline-flex"
+              >
+                <Wifi className="h-3.5 w-3.5 text-emerald-400" />
+                <span>En línea</span>
+              </span>
+            )}
+
             <button
               onClick={() => setProfileOpen(true)}
               title="Gestionar mi perfil"
@@ -1038,7 +1306,10 @@ export function GarageApp() {
         open={profileOpen}
         user={user}
         onClose={() => setProfileOpen(false)}
-        onUpdated={(updated) => setUser(updated)}
+        onUpdated={(updated) => {
+          setUser(updated);
+          saveOfflineSnapshot({ user: updated });
+        }}
       />
 
       {user.role === "admin" && (
@@ -1047,7 +1318,10 @@ export function GarageApp() {
           currentUserId={user.id}
           storageMode={storageMode}
           onClose={() => setAdminOpen(false)}
-          onSelfUpdated={(updated) => setUser(updated)}
+          onSelfUpdated={(updated) => {
+            setUser(updated);
+            saveOfflineSnapshot({ user: updated });
+          }}
         />
       )}
     </div>
