@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  ArrowRight,
   Bike,
   Car,
+  Check,
   CheckCircle2,
   Circle,
   Clock,
@@ -14,6 +16,7 @@ import {
   Loader2,
   LogOut,
   Plus,
+  RotateCcw,
   Search,
   Shield,
   Sparkles,
@@ -26,6 +29,7 @@ import {
   PRIORITY_META,
   STATUS_META,
   TaskCategory,
+  TaskPriority,
   TaskStatus,
   Vehicle,
 } from "@/types/garage";
@@ -39,6 +43,13 @@ const NEXT_STATUS: Record<TaskStatus, TaskStatus> = {
   todo: "in_progress",
   in_progress: "done",
   done: "todo",
+};
+
+const PRIORITY_ORDER: Record<TaskPriority, number> = {
+  critical: 0,
+  high: 1,
+  medium: 2,
+  low: 3,
 };
 
 export function GarageApp() {
@@ -130,20 +141,38 @@ export function GarageApp() {
 
   const visibleTasks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return vehicleTasks.filter((t) => {
-      if (statusFilter !== "all" && t.status !== statusFilter) return false;
-      if (categoryFilter !== "all" && t.category !== categoryFilter)
-        return false;
-      if (
-        q &&
-        !t.title.toLowerCase().includes(q) &&
-        !t.description.toLowerCase().includes(q) &&
-        !t.parts_needed.toLowerCase().includes(q)
-      ) {
-        return false;
-      }
-      return true;
-    });
+    return vehicleTasks
+      .filter((t) => {
+        if (statusFilter !== "all" && t.status !== statusFilter) return false;
+        if (categoryFilter !== "all" && t.category !== categoryFilter)
+          return false;
+        if (
+          q &&
+          !t.title.toLowerCase().includes(q) &&
+          !t.description.toLowerCase().includes(q) &&
+          !t.parts_needed.toLowerCase().includes(q)
+        ) {
+          return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        // Keep completed tasks at the bottom in list view
+        const aDone = a.status === "done" ? 1 : 0;
+        const bDone = b.status === "done" ? 1 : 0;
+        if (aDone !== bDone) return aDone - bDone;
+
+        // Sort strictly by priority: Crítica -> Alta -> Media -> Baja
+        const prioDiff =
+          (PRIORITY_ORDER[a.priority] ?? 99) -
+          (PRIORITY_ORDER[b.priority] ?? 99);
+        if (prioDiff !== 0) return prioDiff;
+
+        // Tie-breaker: newest first
+        return (
+          new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+        );
+      });
   }, [vehicleTasks, statusFilter, categoryFilter, searchQuery]);
 
   const stats = useMemo(() => {
@@ -787,6 +816,43 @@ export function GarageApp() {
                                 {task.parts_needed}
                               </p>
                             )}
+
+                            {/* Explicit Status Progression Button */}
+                            <div className="mt-3 flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleChangeStatus(
+                                    task,
+                                    NEXT_STATUS[task.status]
+                                  )
+                                }
+                                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                                  task.status === "todo"
+                                    ? "border-amber-500/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
+                                    : task.status === "in_progress"
+                                      ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25"
+                                      : "border-slate-600/50 bg-slate-800/70 text-slate-300 hover:bg-slate-700"
+                                }`}
+                              >
+                                {task.status === "todo" ? (
+                                  <>
+                                    <span>Pasar a En progreso</span>
+                                    <ArrowRight className="h-3.5 w-3.5" />
+                                  </>
+                                ) : task.status === "in_progress" ? (
+                                  <>
+                                    <Check className="h-3.5 w-3.5" />
+                                    <span>Marcar como Hecho</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <RotateCcw className="h-3.5 w-3.5" />
+                                    <span>Reabrir a Por hacer</span>
+                                  </>
+                                )}
+                              </button>
+                            </div>
                           </div>
 
                           <div className="flex shrink-0 items-center gap-1">
