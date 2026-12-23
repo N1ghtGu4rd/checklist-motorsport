@@ -208,7 +208,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    const rawKey = process.env.GEMINI_API_KEY?.trim();
+    const apiKey = rawKey?.replace(/^["']|["']$/g, "").trim();
     if (!apiKey) {
       return NextResponse.json(buildDemoResponse(vehicle, prompt));
     }
@@ -236,7 +237,7 @@ export async function POST(request: NextRequest) {
 
     const systemPrompt = `Eres un jefe de taller e ingeniero mecánico especialista en coches y motos (restauración, mantenimiento preventivo, diagnosis de averías y motorsport).
 Responde SIEMPRE en español profesional y claro.
-Usa la búsqueda de Google (Google Search) para investigar fallos comunes reales, boletines técnicos, especificaciones de aceites/piezas y puntos críticos del vehículo exacto que indica el usuario.
+Si tienes búsqueda web disponible, úsala para investigar fallos comunes reales, boletines técnicos, especificaciones de aceites/piezas y puntos críticos del vehículo exacto que indica el usuario.
 
 Vehículo del usuario:
 ${vehicleSummary}${existingContext}
@@ -258,15 +259,45 @@ Devuelve ÚNICAMENTE un bloque JSON válido (sin texto fuera del JSON) con esta 
 
 Genera entre 4 y 8 tareas muy específicas y útiles para este modelo concreto.`;
 
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
-      contents: `Consulta del propietario: ${prompt}`,
-      config: {
-        systemInstruction: systemPrompt,
-        tools: [{ googleSearch: {} }],
-        temperature: 0.3,
-      },
-    });
+    const attempts: { model: string; useSearch: boolean }[] = [
+      { model: "gemini-2.5-flash", useSearch: true },
+      { model: "gemini-2.5-flash", useSearch: false },
+      { model: "gemini-2.0-flash", useSearch: true },
+      { model: "gemini-2.0-flash", useSearch: false },
+    ];
+
+    let response: Awaited<ReturnType<typeof ai.models.generateContent>> | null = null;
+    let lastError: unknown = null;
+
+    for (const attempt of attempts) {
+      try {
+        response = await ai.models.generateContent({
+          model: attempt.model,
+          contents: `Consulta del propietario: ${prompt}`,
+          config: {
+            systemInstruction: systemPrompt,
+            ...(attempt.useSearch ? { tools: [{ googleSearch: {} }] } : {}),
+            temperature: 0.3,
+          },
+        });
+        break;
+      } catch (err) {
+        lastError = err;
+        const msg = err instanceof Error ? err.message : String(err);
+        // Stop immediately if the API key itself is invalid or unauthorized
+        if (
+          msg.includes("API_KEY_INVALID") ||
+          msg.includes("API key not valid") ||
+          msg.includes("PERMISSION_DENIED")
+        ) {
+          break;
+        }
+      }
+    }
+
+    if (!response) {
+      throw lastError ?? new Error("Sin respuesta de Gemini");
+    }
 
     const text = response.text ?? "";
     const parsed = extractJsonPayload(text);
@@ -305,12 +336,30 @@ Genera entre 4 y 8 tareas muy específicas y útiles para este modelo concreto.`
     return NextResponse.json(payload);
   } catch (err) {
     console.error("AI checklist error:", err);
-    return NextResponse.json(
-      {
-        error:
-          "No se pudo consultar al asistente de IA. Verifica tu GEMINI_API_KEY o inténtalo de nuevo.",
-      },
-      { status: 500 }
-    );
+    const rawMsg = err instanceof Error ? err.message : String(err);
+    let friendly =
+      "No se pudo consultar al asistente de IA. Verifica tu GEMINI_API_KEY o inténtalo de nuevo.";
+
+    if (
+      rawMsg.includes("API_KEY_INVALID") ||
+      rawMsg.includes("API key not valid")
+    ) {
+      friendly =
+        "La clave GEMINI_API_KEY no es válida. Genera una nueva en aistudio.google.com/apikey y actualiza la variable en Vercel.";
+    } else if (
+      rawMsg.includes("429") ||
+      rawMsg.includes("RESOURCE_EXHAUSTED") ||
+      rawMsg.includes("quota")
+    ) {
+      friendly =
+        "Cuota gratuita de Google Gemini agotada temporalmente (429). Espera 1 minuto o revisa tu cuota en Google AI Studio.";
+    } else if (rawMsg.includes("PERMISSION_DENIED") || rawMsg.includes("403")) {
+      friendly =
+        "Permiso denegado (403) en Google Gemini. Asegúrate de que la API 'Generative Language API' está habilitada en tu clave.";
+    } else if (rawMsg) {
+      friendly = `Error de Google Gemini: ${rawMsg.slice(0, 220)}`;
+    }
+
+    return NextResponse.json({ error: friendly }, { status: 500 });
   }
 }
