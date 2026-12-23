@@ -1,0 +1,18 @@
+{
+  "name": "Checklist Motorsport — Gestión de Taller IA",
+  "short_name": "PitCheck",
+  "description": "Gestor profesional de reparaciones, restauración y mantenimiento para coches y motos con IA conectada a internet.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#090b10",
+  "theme_color": "#e11d48",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
