@@ -58,24 +58,27 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#090b10] px-4 py-10">
+    <div className="bg-telemetry-grid flex min-h-screen flex-col items-center justify-center bg-[#07080a] px-4 py-10">
       <div className="w-full max-w-md">
         {/* Brand */}
-        <div className="mb-7 text-center">
-          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-rose-600 to-rose-800 shadow-xl shadow-rose-600/25">
+        <div className="mb-8 text-center">
+          <div className="mx-auto mb-3.5 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-orange-500 to-orange-600 shadow-xl shadow-orange-500/25 ring-1 ring-orange-400/30">
             <Wrench className="h-7 w-7 text-white" />
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-white">
-            PitCheck <span className="text-rose-500">Motorsport</span>
+          <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.28em] text-cyan-400">
+            TELEMETRY GARAGE OS
+          </p>
+          <h1 className="mt-1 text-3xl font-extrabold tracking-tight text-white">
+            PitCheck <span className="text-orange-500">Motorsport</span>
           </h1>
-          <p className="mt-1 text-sm text-slate-400">
-            Gestión profesional de proyectos de coche y moto con IA
+          <p className="mt-1.5 text-sm text-slate-400">
+            Tu box digital para proyectos de coche y moto con IA
           </p>
         </div>
 
         {/* Auth Card */}
-        <div className="overflow-hidden rounded-2xl border border-[#232a3d] bg-[#10141f] shadow-2xl">
-          <div className="grid grid-cols-2 border-b border-[#232a3d] bg-[#0b0e16] p-1.5">
+        <div className="overflow-hidden rounded-2xl border border-[#222936] bg-[#0e1116]/95 shadow-2xl backdrop-blur">
+          <div className="grid grid-cols-2 border-b border-[#202733] bg-[#090b0f] p-1.5">
             <button
               type="button"
               onClick={() => {
@@ -84,7 +87,7 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
               }}
               className={`rounded-xl py-2 text-xs font-semibold transition ${
                 mode === "login"
-                  ? "bg-[#192033] text-white shadow"
+                  ? "bg-[#181e28] text-white shadow"
                   : "text-slate-400 hover:text-slate-200"
               }`}
             >
@@ -98,7 +101,7 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
               }}
               className={`rounded-xl py-2 text-xs font-semibold transition ${
                 mode === "register"
-                  ? "bg-[#192033] text-white shadow"
+                  ? "bg-[#181e28] text-white shadow"
                   : "text-slate-400 hover:text-slate-200"
               }`}
             >
@@ -108,7 +111,7 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
 
           <form onSubmit={handleSubmit} className="space-y-4 p-6">
             <div>
-              <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400">
+              <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                 Usuario
               </label>
               <div className="relative">
@@ -120,14 +123,14 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder="Ej. admin"
-                  className="w-full rounded-xl border border-[#252c40] bg-[#0a0d14] py-2.5 pl-9 pr-3 text-sm text-white placeholder-slate-500 focus:border-rose-500 focus:outline-none"
+                  className="w-full rounded-xl border border-[#232b38] bg-[#080a0d] py-2.5 pl-9 pr-3 text-sm text-white placeholder-slate-500 focus:border-orange-500 focus:outline-none"
                 />
               </div>
             </div>
 
             {mode === "register" && (
               <div>
-                <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400">
+                <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                   Nombre visible (opcional)
                 </label>
                 <input
@@ -135,13 +138,13 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
                   placeholder="Ej. Roberto"
-                  className="w-full rounded-xl border border-[#252c40] bg-[#0a0d14] px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-rose-500 focus:outline-none"
+                  className="w-full rounded-xl border border-[#232b38] bg-[#080a0d] px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-orange-500 focus:outline-none"
                 />
               </div>
             )}
 
             <div>
-              <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400">
+              <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                 Contraseña
               </label>
               <div className="relative">
@@ -156,13 +159,13 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full rounded-xl border border-[#252c40] bg-[#0a0d14] py-2.5 pl-9 pr-3 text-sm text-white placeholder-slate-500 focus:border-rose-500 focus:outline-none"
+                  className="w-full rounded-xl border border-[#232b38] bg-[#080a0d] py-2.5 pl-9 pr-3 text-sm text-white placeholder-slate-500 focus:border-orange-500 focus:outline-none"
                 />
               </div>
             </div>
 
             {error && (
-              <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200">
+              <div className="rounded-xl border border-red-500/40 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-200">
                 {error}
               </div>
             )}
@@ -170,7 +173,7 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
             <button
               type="submit"
               disabled={loading}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-rose-600 py-2.5 text-sm font-semibold text-white shadow-lg shadow-rose-600/20 transition hover:bg-rose-500 disabled:opacity-50"
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 py-2.5 text-sm font-semibold text-white shadow-lg shadow-orange-600/25 transition hover:brightness-110 disabled:opacity-50"
             >
               {loading && <Loader2 className="h-4 w-4 animate-spin" />}
               {mode === "login" ? "Entrar al garaje" : "Registrar y entrar"}
@@ -178,11 +181,11 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
           </form>
 
           {mode === "login" && (
-            <div className="flex items-center gap-2 border-t border-[#1f2638] bg-[#0c1018] px-6 py-3 text-[11px] text-slate-400">
-              <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-400" />
+            <div className="flex items-center gap-2 border-t border-[#1d2430] bg-[#0a0c10] px-6 py-3 text-[11px] text-slate-400">
+              <ShieldCheck className="h-4 w-4 shrink-0 text-cyan-400" />
               <span>
-                Admin inicial autogenerado: <code className="text-slate-200">admin</code> /{" "}
-                <code className="text-slate-200">admin123</code> (cámbiala desde el Panel Admin).
+                Admin inicial: <code className="text-slate-200">admin</code> /{" "}
+                <code className="text-slate-200">admin123</code>
               </span>
             </div>
           )}

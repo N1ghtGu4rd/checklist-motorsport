@@ -4,8 +4,8 @@
   "description": "Gestor profesional de reparaciones, restauración y mantenimiento para coches y motos con IA conectada a internet.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#090b10",
-  "theme_color": "#e11d48",
+  "background_color": "#07080a",
+  "theme_color": "#ff5a1f",
   "orientation": "portrait-primary",
   "icons": [
     {
