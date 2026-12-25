@@ -262,8 +262,7 @@ Genera entre 4 y 8 tareas muy específicas y útiles para este modelo concreto.`
     const attempts: { model: string; useSearch: boolean }[] = [
       { model: "gemini-2.5-flash", useSearch: true },
       { model: "gemini-2.5-flash", useSearch: false },
-      { model: "gemini-2.0-flash", useSearch: true },
-      { model: "gemini-2.0-flash", useSearch: false },
+      { model: "gemini-2.5-flash-lite", useSearch: false },
     ];
 
     let response: Awaited<ReturnType<typeof ai.models.generateContent>> | null = null;

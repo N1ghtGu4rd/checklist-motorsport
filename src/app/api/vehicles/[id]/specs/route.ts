@@ -134,7 +134,8 @@ Devuelve ÚNICAMENTE un JSON válido con esta estructura:
   try {
     const attempts = [
       { model: "gemini-2.5-flash", useSearch: true },
-      { model: "gemini-2.0-flash", useSearch: true },
+      { model: "gemini-2.5-flash", useSearch: false },
+      { model: "gemini-2.5-flash-lite", useSearch: false },
     ];
 
     let response: Awaited<ReturnType<typeof ai.models.generateContent>> | null = null;
@@ -147,13 +148,21 @@ Devuelve ÚNICAMENTE un JSON válido con esta estructura:
           contents: `Busca y verifica en fuentes oficiales la ficha técnica de taller completa para ${vehicle.make} ${vehicle.model} ${vehicle.year} ${vehicle.trim_engine || ""}.`,
           config: {
             systemInstruction: systemPrompt,
-            tools: [{ googleSearch: {} }],
+            ...(att.useSearch ? { tools: [{ googleSearch: {} }] } : {}),
             temperature: 0.1,
           },
         });
         break;
       } catch (e) {
         lastErr = e;
+        const msg = e instanceof Error ? e.message : String(e);
+        if (
+          msg.includes("API_KEY_INVALID") ||
+          msg.includes("API key not valid") ||
+          msg.includes("PERMISSION_DENIED")
+        ) {
+          break;
+        }
       }
     }
 
