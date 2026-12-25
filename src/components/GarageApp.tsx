@@ -4,22 +4,28 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
   Bike,
+  BookOpen,
   Car,
   Check,
   CheckCircle2,
   Circle,
   Clock,
   Edit3,
+  FileDown,
   Gauge,
   Kanban,
   ListChecks,
   Loader2,
   LogOut,
+  Package,
   Plus,
   RefreshCw,
   RotateCcw,
   Search,
+  Share2,
   Shield,
+  ShieldCheck,
+  Sliders,
   Sparkles,
   Trash2,
   User,
@@ -30,12 +36,17 @@ import {
 import {
   CATEGORY_META,
   ChecklistItem,
+  MaintenanceLog,
+  MaintenanceReminder,
   PRIORITY_META,
+  PartItem,
   STATUS_META,
   TaskCategory,
   TaskPriority,
   TaskStatus,
   Vehicle,
+  VehicleSetup,
+  VehicleSpecsRecord,
 } from "@/types/garage";
 import { AddVehicleModal } from "./AddVehicleModal";
 import { AddTaskModal } from "./AddTaskModal";
@@ -43,6 +54,12 @@ import { AiAssistantDrawer } from "./AiAssistantDrawer";
 import { AuthenticatedUser, LoginScreen } from "./LoginScreen";
 import { AdminUsersModal } from "./AdminUsersModal";
 import { ProfileModal } from "./ProfileModal";
+import { VehicleSpecsTab } from "./VehicleSpecsTab";
+import { PartsManagerTab } from "./PartsManagerTab";
+import { MaintenanceBookTab } from "./MaintenanceBookTab";
+import { SetupsTab } from "./SetupsTab";
+import { ShareVehicleModal } from "./ShareVehicleModal";
+import { exportVehicleDossierPdf } from "@/lib/export-dossier";
 import {
   clearOfflineData,
   enqueueSyncOperation,
@@ -93,6 +110,22 @@ export function GarageApp() {
   const [aiOpen, setAiOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+
+  // Active Vehicle Sub-Tabs & Module Data
+  const [activeTab, setActiveTab] = useState<
+    "checklist" | "specs" | "parts" | "maintenance" | "setups"
+  >("checklist");
+  const [moduleLoading, setModuleLoading] = useState(false);
+  const [vehicleSpecs, setVehicleSpecs] = useState<VehicleSpecsRecord | null>(
+    null
+  );
+  const [vehicleParts, setVehicleParts] = useState<PartItem[]>([]);
+  const [vehicleLogs, setVehicleLogs] = useState<MaintenanceLog[]>([]);
+  const [vehicleReminders, setVehicleReminders] = useState<
+    MaintenanceReminder[]
+  >([]);
+  const [vehicleSetups, setVehicleSetups] = useState<VehicleSetup[]>([]);
 
   // Offline & Sync State
   const [isOnline, setIsOnline] = useState(true);
@@ -232,6 +265,92 @@ export function GarageApp() {
       vehicles.find((v) => v.id === selectedVehicleId) ?? vehicles[0] ?? null,
     [vehicles, selectedVehicleId]
   );
+
+  // Load Specs, Parts, Maintenance Book & Setups for the active vehicle (with offline localStorage cache)
+  useEffect(() => {
+    const vid = activeVehicle?.id;
+    if (!vid || !user) {
+      setVehicleSpecs(null);
+      setVehicleParts([]);
+      setVehicleLogs([]);
+      setVehicleReminders([]);
+      setVehicleSetups([]);
+      return;
+    }
+
+    const cacheKey = `pitcheck_mod_${vid}`;
+    let cancelled = false;
+    setModuleLoading(true);
+
+    (async () => {
+      try {
+        if (vid.startsWith("offline-") || (typeof navigator !== "undefined" && !navigator.onLine)) {
+          throw new Error("offline");
+        }
+        const [sRes, pRes, mRes, stRes] = await Promise.all([
+          fetch(`/api/vehicles/${vid}/specs`),
+          fetch(`/api/vehicles/${vid}/parts`),
+          fetch(`/api/vehicles/${vid}/maintenance`),
+          fetch(`/api/vehicles/${vid}/setups`),
+        ]);
+        if (cancelled) return;
+        const specsData = sRes.ok ? (await sRes.json()).specs ?? null : null;
+        const partsData = pRes.ok ? (await pRes.json()).parts ?? [] : [];
+        const maintData = mRes.ok
+          ? await mRes.json()
+          : { logs: [], reminders: [] };
+        const setupsData = stRes.ok ? (await stRes.json()).setups ?? [] : [];
+
+        setVehicleSpecs(specsData);
+        setVehicleParts(partsData);
+        setVehicleLogs(maintData.logs ?? []);
+        setVehicleReminders(maintData.reminders ?? []);
+        setVehicleSetups(setupsData);
+
+        try {
+          window.localStorage.setItem(
+            cacheKey,
+            JSON.stringify({
+              specs: specsData,
+              parts: partsData,
+              logs: maintData.logs ?? [],
+              reminders: maintData.reminders ?? [],
+              setups: setupsData,
+            })
+          );
+        } catch {
+          // ignore quota
+        }
+      } catch {
+        if (cancelled) return;
+        try {
+          const raw = window.localStorage.getItem(cacheKey);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            setVehicleSpecs(parsed.specs ?? null);
+            setVehicleParts(parsed.parts ?? []);
+            setVehicleLogs(parsed.logs ?? []);
+            setVehicleReminders(parsed.reminders ?? []);
+            setVehicleSetups(parsed.setups ?? []);
+          } else {
+            setVehicleSpecs(null);
+            setVehicleParts([]);
+            setVehicleLogs([]);
+            setVehicleReminders([]);
+            setVehicleSetups([]);
+          }
+        } catch {
+          // ignore
+        }
+      } finally {
+        if (!cancelled) setModuleLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeVehicle?.id, user]);
 
   const vehicleTasks = useMemo(() => {
     if (!activeVehicle) return [];
@@ -644,7 +763,13 @@ export function GarageApp() {
               <span className="hidden sm:inline">Mi perfil</span>
             </button>
 
-            {user.role === "admin" && (
+            <ShareVehicleModal
+        open={shareOpen}
+        vehicle={activeVehicle}
+        onClose={() => setShareOpen(false)}
+      />
+
+      {user.role === "admin" && (
               <button
                 onClick={() => setAdminOpen(true)}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-300 transition hover:bg-amber-500/20"
@@ -748,9 +873,16 @@ export function GarageApp() {
                             )}
                           </div>
                           <div className="min-w-0">
-                            <p className="truncate text-sm font-semibold text-white">
-                              {v.make} {v.model}
-                            </p>
+                            <div className="flex items-center gap-1.5">
+                              <p className="truncate text-sm font-semibold text-white">
+                                {v.make} {v.model}
+                              </p>
+                              {v.is_shared && (
+                                <span className="shrink-0 rounded bg-sky-500/20 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-sky-300">
+                                  Compartido
+                                </span>
+                              )}
+                            </div>
                             <p className="truncate text-[11px] text-slate-400">
                               {v.year}
                               {v.trim_engine ? ` · ${v.trim_engine}` : ""}
@@ -859,23 +991,48 @@ export function GarageApp() {
                   </div>
 
                   {/* Primary Actions */}
-                  <div className="flex flex-wrap items-center gap-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       onClick={() => setAiOpen(true)}
-                      className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-rose-600 to-amber-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-rose-600/25 transition hover:brightness-110"
+                      className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-rose-600 to-amber-600 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-600/25 transition hover:brightness-110 sm:text-sm"
                     >
                       <Sparkles className="h-4 w-4" />
-                      Asistente IA Mecánico
+                      Asistente IA
                     </button>
                     <button
                       onClick={() => {
                         setEditingTask(null);
                         setAddTaskOpen(true);
                       }}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#2a334b] bg-[#161c2c] px-4 py-2.5 text-sm font-medium text-white transition hover:border-slate-500 hover:bg-[#1c2438]"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#2a334b] bg-[#161c2c] px-3.5 py-2 text-xs font-medium text-white transition hover:border-slate-500 hover:bg-[#1c2438] sm:text-sm"
                     >
                       <Plus className="h-4 w-4" />
                       Nueva tarea
+                    </button>
+                    <button
+                      onClick={() =>
+                        exportVehicleDossierPdf({
+                          vehicle: activeVehicle,
+                          tasks: vehicleTasks,
+                          specs: vehicleSpecs,
+                          parts: vehicleParts,
+                          logs: vehicleLogs,
+                          setups: vehicleSetups,
+                        })
+                      }
+                      title="Exportar Dossier técnico y de mantenimiento en PDF"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#2a334b] bg-[#121725] px-3 py-2 text-xs font-medium text-slate-200 transition hover:border-emerald-500/60 hover:text-white"
+                    >
+                      <FileDown className="h-4 w-4 text-emerald-400" />
+                      <span className="hidden sm:inline">Dossier PDF</span>
+                    </button>
+                    <button
+                      onClick={() => setShareOpen(true)}
+                      title="Compartir vehículo (enlace público o colaborador)"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#2a334b] bg-[#121725] px-3 py-2 text-xs font-medium text-slate-200 transition hover:border-sky-500/60 hover:text-white"
+                    >
+                      <Share2 className="h-4 w-4 text-sky-400" />
+                      <span className="hidden sm:inline">Compartir</span>
                     </button>
                   </div>
                 </div>
@@ -922,6 +1079,105 @@ export function GarageApp() {
                 </div>
               </section>
 
+              {/* Vehicle Module Tabs */}
+              <nav className="flex gap-1.5 overflow-x-auto rounded-2xl border border-[#1f2638] bg-[#10141f] p-1.5">
+                {[
+                  {
+                    id: "checklist" as const,
+                    label: "Checklist",
+                    count: vehicleTasks.length,
+                    icon: ListChecks,
+                  },
+                  {
+                    id: "specs" as const,
+                    label: "Ficha Técnica",
+                    count: vehicleSpecs?.entries?.length ?? 0,
+                    icon: ShieldCheck,
+                  },
+                  {
+                    id: "parts" as const,
+                    label: "Recambios",
+                    count: vehicleParts.length,
+                    icon: Package,
+                  },
+                  {
+                    id: "maintenance" as const,
+                    label: "Libro & Alertas",
+                    count: vehicleLogs.length + vehicleReminders.filter((r) => !r.completed).length,
+                    icon: BookOpen,
+                  },
+                  {
+                    id: "setups" as const,
+                    label: "Setups",
+                    count: vehicleSetups.length,
+                    icon: Sliders,
+                  },
+                ].map((tab) => {
+                  const Icon = tab.icon;
+                  const active = activeTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setActiveTab(tab.id)}
+                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+                        active
+                          ? "bg-rose-600 text-white shadow"
+                          : "text-slate-400 hover:bg-[#171d2e] hover:text-slate-100"
+                      }`}
+                    >
+                      <Icon className="h-3.5 w-3.5" />
+                      <span>{tab.label}</span>
+                      {tab.count > 0 && (
+                        <span
+                          className={`rounded-md px-1.5 py-0.5 font-mono text-[10px] ${
+                            active
+                              ? "bg-white/20 text-white"
+                              : "bg-[#1a2234] text-slate-300"
+                          }`}
+                        >
+                          {tab.count}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </nav>
+
+              {activeTab === "specs" ? (
+                <VehicleSpecsTab
+                  vehicle={activeVehicle}
+                  specs={vehicleSpecs}
+                  loading={moduleLoading}
+                  onSpecsUpdated={setVehicleSpecs}
+                />
+              ) : activeTab === "parts" ? (
+                <PartsManagerTab
+                  vehicleId={activeVehicle.id}
+                  parts={vehicleParts}
+                  loading={moduleLoading}
+                  onPartsChanged={setVehicleParts}
+                />
+              ) : activeTab === "maintenance" ? (
+                <MaintenanceBookTab
+                  vehicle={activeVehicle}
+                  logs={vehicleLogs}
+                  reminders={vehicleReminders}
+                  loading={moduleLoading}
+                  onChanged={(nextLogs, nextReminders) => {
+                    setVehicleLogs(nextLogs);
+                    setVehicleReminders(nextReminders);
+                  }}
+                />
+              ) : activeTab === "setups" ? (
+                <SetupsTab
+                  vehicleId={activeVehicle.id}
+                  setups={vehicleSetups}
+                  loading={moduleLoading}
+                  onSetupsChanged={setVehicleSetups}
+                />
+              ) : (
+                <>
               {/* Filters & View Switcher */}
               <section className="flex flex-col gap-3 rounded-2xl border border-[#1f2638] bg-[#10141f] p-3.5 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex flex-1 flex-wrap items-center gap-2">
@@ -1269,6 +1525,8 @@ export function GarageApp() {
                   )}
                 </div>
               )}
+                </>
+              )}
             </>
           )}
         </main>
@@ -1310,6 +1568,12 @@ export function GarageApp() {
           setUser(updated);
           saveOfflineSnapshot({ user: updated });
         }}
+      />
+
+      <ShareVehicleModal
+        open={shareOpen}
+        vehicle={activeVehicle}
+        onClose={() => setShareOpen(false)}
       />
 
       {user.role === "admin" && (

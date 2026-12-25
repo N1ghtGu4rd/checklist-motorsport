@@ -60,7 +60,7 @@ const DEFAULT_ADMIN_USERNAME =
 const DEFAULT_ADMIN_PASSWORD =
   process.env.INITIAL_ADMIN_PASSWORD?.trim() || "admin123";
 
-function getConnectionString(): string | null {
+export function getConnectionString(): string | null {
   return (
     process.env.DATABASE_URL?.trim() ||
     process.env.POSTGRES_URL?.trim() ||
@@ -96,7 +96,7 @@ function getPool(): Pool {
   return pgPool;
 }
 
-async function ensurePostgresReady(): Promise<Pool> {
+export async function ensurePostgresReady(): Promise<Pool> {
   const pool = getPool();
   if (!pgInitPromise) {
     pgInitPromise = (async () => {
@@ -130,8 +130,11 @@ async function ensurePostgresReady(): Promise<Pool> {
           mileage INTEGER NOT NULL DEFAULT 0,
           nickname TEXT NOT NULL DEFAULT '',
           notes TEXT NOT NULL DEFAULT '',
+          share_token TEXT UNIQUE,
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
+
+        ALTER TABLE app_vehicles ADD COLUMN IF NOT EXISTS share_token TEXT UNIQUE;
 
         CREATE TABLE IF NOT EXISTS app_checklist_items (
           id TEXT PRIMARY KEY,
@@ -150,9 +153,83 @@ async function ensurePostgresReady(): Promise<Pool> {
           completed_at TIMESTAMPTZ
         );
 
+        CREATE TABLE IF NOT EXISTS app_vehicle_specs (
+          vehicle_id TEXT PRIMARY KEY REFERENCES app_vehicles(id) ON DELETE CASCADE,
+          entries JSONB NOT NULL DEFAULT '[]'::jsonb,
+          sources JSONB NOT NULL DEFAULT '[]'::jsonb,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+
+        CREATE TABLE IF NOT EXISTS app_parts (
+          id TEXT PRIMARY KEY,
+          vehicle_id TEXT NOT NULL REFERENCES app_vehicles(id) ON DELETE CASCADE,
+          name TEXT NOT NULL,
+          oem_ref TEXT NOT NULL DEFAULT '',
+          supplier TEXT NOT NULL DEFAULT '',
+          buy_url TEXT NOT NULL DEFAULT '',
+          status TEXT NOT NULL DEFAULT 'to_find' CHECK (status IN ('to_find', 'ordered', 'in_garage', 'installed')),
+          quantity INTEGER NOT NULL DEFAULT 1,
+          estimated_cost NUMERIC(10, 2) NOT NULL DEFAULT 0,
+          actual_cost NUMERIC(10, 2) NOT NULL DEFAULT 0,
+          notes TEXT NOT NULL DEFAULT '',
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+
+        CREATE TABLE IF NOT EXISTS app_maintenance_logs (
+          id TEXT PRIMARY KEY,
+          vehicle_id TEXT NOT NULL REFERENCES app_vehicles(id) ON DELETE CASCADE,
+          title TEXT NOT NULL,
+          category TEXT NOT NULL DEFAULT 'motor',
+          service_date TEXT NOT NULL,
+          mileage INTEGER NOT NULL DEFAULT 0,
+          cost NUMERIC(10, 2) NOT NULL DEFAULT 0,
+          workshop TEXT NOT NULL DEFAULT '',
+          notes TEXT NOT NULL DEFAULT '',
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+
+        CREATE TABLE IF NOT EXISTS app_reminders (
+          id TEXT PRIMARY KEY,
+          vehicle_id TEXT NOT NULL REFERENCES app_vehicles(id) ON DELETE CASCADE,
+          title TEXT NOT NULL,
+          due_date TEXT,
+          due_mileage INTEGER,
+          notes TEXT NOT NULL DEFAULT '',
+          completed BOOLEAN NOT NULL DEFAULT FALSE,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+
+        CREATE TABLE IF NOT EXISTS app_setups (
+          id TEXT PRIMARY KEY,
+          vehicle_id TEXT NOT NULL REFERENCES app_vehicles(id) ON DELETE CASCADE,
+          name TEXT NOT NULL,
+          conditions TEXT NOT NULL DEFAULT 'Seco',
+          tire_compound TEXT NOT NULL DEFAULT '',
+          front_pressure_cold TEXT NOT NULL DEFAULT '',
+          rear_pressure_cold TEXT NOT NULL DEFAULT '',
+          front_pressure_hot TEXT NOT NULL DEFAULT '',
+          rear_pressure_hot TEXT NOT NULL DEFAULT '',
+          front_suspension TEXT NOT NULL DEFAULT '',
+          rear_suspension TEXT NOT NULL DEFAULT '',
+          lap_time TEXT NOT NULL DEFAULT '',
+          notes TEXT NOT NULL DEFAULT '',
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+
+        CREATE TABLE IF NOT EXISTS app_vehicle_shares (
+          vehicle_id TEXT NOT NULL REFERENCES app_vehicles(id) ON DELETE CASCADE,
+          user_id TEXT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          PRIMARY KEY (vehicle_id, user_id)
+        );
+
         CREATE INDEX IF NOT EXISTS idx_app_vehicles_user ON app_vehicles(user_id);
         CREATE INDEX IF NOT EXISTS idx_app_tasks_vehicle ON app_checklist_items(vehicle_id);
         CREATE INDEX IF NOT EXISTS idx_app_tasks_user ON app_checklist_items(user_id);
+        CREATE INDEX IF NOT EXISTS idx_app_parts_vehicle ON app_parts(vehicle_id);
+        CREATE INDEX IF NOT EXISTS idx_app_logs_vehicle ON app_maintenance_logs(vehicle_id);
+        CREATE INDEX IF NOT EXISTS idx_app_reminders_vehicle ON app_reminders(vehicle_id);
+        CREATE INDEX IF NOT EXISTS idx_app_setups_vehicle ON app_setups(vehicle_id);
       `);
 
       // Auto-generate initial admin user on first deployment if no admin exists
@@ -611,22 +688,37 @@ export async function getUserGarage(userId: string): Promise<{
 }> {
   if (getConnectionString()) {
     const pool = await ensurePostgresReady();
-    const [vRes, tRes] = await Promise.all([
-      pool.query(
-        `SELECT id, type, make, model, year, trim_engine, mileage, nickname, notes, created_at::text
-         FROM app_vehicles WHERE user_id = $1 ORDER BY created_at DESC`,
-        [userId]
-      ),
-      pool.query(
-        `SELECT id, vehicle_id, title, description, category, priority, status,
-                estimated_cost::float8 AS estimated_cost, parts_needed, ai_generated,
-                sources, created_at::text, completed_at::text
-         FROM app_checklist_items WHERE user_id = $1 ORDER BY created_at DESC`,
-        [userId]
-      ),
-    ]);
+    const vRes = await pool.query(
+      `SELECT v.id, v.type, v.make, v.model, v.year, v.trim_engine, v.mileage,
+              v.nickname, v.notes, v.share_token, v.created_at::text,
+              (v.user_id <> $1) AS is_shared,
+              u.username AS owner_username
+       FROM app_vehicles v
+       JOIN app_users u ON u.id = v.user_id
+       WHERE v.user_id = $1
+          OR EXISTS (
+            SELECT 1 FROM app_vehicle_shares s
+            WHERE s.vehicle_id = v.id AND s.user_id = $1
+          )
+       ORDER BY v.created_at DESC`,
+      [userId]
+    );
+    const vehicles = vRes.rows as Vehicle[];
+    const vehicleIds = vehicles.map((v) => v.id);
+    if (vehicleIds.length === 0) {
+      return { vehicles: [], tasks: [] };
+    }
+    const tRes = await pool.query(
+      `SELECT id, vehicle_id, title, description, category, priority, status,
+              estimated_cost::float8 AS estimated_cost, parts_needed, ai_generated,
+              sources, created_at::text, completed_at::text
+       FROM app_checklist_items
+       WHERE vehicle_id = ANY($1::text[])
+       ORDER BY created_at DESC`,
+      [vehicleIds]
+    );
     return {
-      vehicles: vRes.rows as Vehicle[],
+      vehicles,
       tasks: tRes.rows as ChecklistItem[],
     };
   }

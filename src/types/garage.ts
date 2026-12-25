@@ -31,6 +31,9 @@ export interface Vehicle {
   mileage: number;
   nickname: string;
   notes: string;
+  share_token?: string | null;
+  is_shared?: boolean;
+  owner_username?: string;
   created_at: string;
 }
 
@@ -65,6 +68,123 @@ export interface AiMechanicResponse {
   sources: GroundingSource[];
   mode: "gemini-live" | "demo";
   warning?: string;
+}
+
+// ==================== TECHNICAL SPECS ====================
+export type SpecConfidence = "verified" | "owner_verified" | "unverified";
+
+export interface SpecEntry {
+  key: string;
+  label: string;
+  value: string;
+  notes: string;
+  confidence: SpecConfidence;
+  source_url?: string;
+}
+
+export interface VehicleSpecsRecord {
+  vehicle_id: string;
+  entries: SpecEntry[];
+  sources: GroundingSource[];
+  updated_at: string;
+}
+
+// ==================== PARTS / SPARE PARTS ====================
+export type PartStatus = "to_find" | "ordered" | "in_garage" | "installed";
+
+export interface PartItem {
+  id: string;
+  vehicle_id: string;
+  name: string;
+  oem_ref: string;
+  supplier: string;
+  buy_url: string;
+  status: PartStatus;
+  quantity: number;
+  estimated_cost: number;
+  actual_cost: number;
+  notes: string;
+  created_at: string;
+}
+
+export const PART_STATUS_META: Record<
+  PartStatus,
+  { label: string; badge: string; next?: PartStatus; nextLabel?: string }
+> = {
+  to_find: {
+    label: "Por buscar",
+    badge: "bg-slate-800 text-slate-300 border-slate-700",
+    next: "ordered",
+    nextLabel: "Marcar Pedido",
+  },
+  ordered: {
+    label: "Pedido",
+    badge: "bg-sky-500/15 text-sky-300 border-sky-500/40",
+    next: "in_garage",
+    nextLabel: "En garaje",
+  },
+  in_garage: {
+    label: "En garaje",
+    badge: "bg-amber-500/15 text-amber-300 border-amber-500/40",
+    next: "installed",
+    nextLabel: "Marcar Montado",
+  },
+  installed: {
+    label: "Montado",
+    badge: "bg-emerald-500/15 text-emerald-300 border-emerald-500/40",
+    next: "to_find",
+    nextLabel: "Reiniciar",
+  },
+};
+
+// ==================== MAINTENANCE BOOK & REMINDERS ====================
+export interface MaintenanceLog {
+  id: string;
+  vehicle_id: string;
+  title: string;
+  category: TaskCategory;
+  service_date: string; // YYYY-MM-DD
+  mileage: number;
+  cost: number;
+  workshop: string;
+  notes: string;
+  created_at: string;
+}
+
+export interface MaintenanceReminder {
+  id: string;
+  vehicle_id: string;
+  title: string;
+  due_date: string | null; // YYYY-MM-DD
+  due_mileage: number | null;
+  notes: string;
+  completed: boolean;
+  created_at: string;
+}
+
+// ==================== TRACK / ROAD SETUPS ====================
+export interface VehicleSetup {
+  id: string;
+  vehicle_id: string;
+  name: string;
+  conditions: string; // Seco, Lluvia, Circuito, Montaña
+  tire_compound: string;
+  front_pressure_cold: string;
+  rear_pressure_cold: string;
+  front_pressure_hot: string;
+  rear_pressure_hot: string;
+  front_suspension: string;
+  rear_suspension: string;
+  lap_time: string;
+  notes: string;
+  created_at: string;
+}
+
+export interface VehicleCollaborator {
+  user_id: string;
+  username: string;
+  display_name: string;
+  created_at: string;
 }
 
 export const CATEGORY_META: Record<
