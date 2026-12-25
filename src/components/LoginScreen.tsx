@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2, Lock, ShieldCheck, User, Wrench } from "lucide-react";
+import { Loader2, Lock, ShieldCheck, User } from "lucide-react";
+import { PitCheckLogo } from "./PitCheckLogo";
 
 export interface AuthenticatedUser {
   id: string;
@@ -62,8 +63,8 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
       <div className="w-full max-w-md">
         {/* Brand */}
         <div className="mb-8 text-center">
-          <div className="mx-auto mb-3.5 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-orange-500 to-orange-600 shadow-xl shadow-orange-500/25 ring-1 ring-orange-400/30">
-            <Wrench className="h-7 w-7 text-white" />
+          <div className="mx-auto mb-3.5 flex justify-center">
+            <PitCheckLogo className="h-16 w-16 drop-shadow-[0_10px_25px_rgba(255,90,31,0.28)]" />
           </div>
           <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.28em] text-cyan-400">
             TELEMETRY GARAGE OS

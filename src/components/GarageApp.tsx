@@ -60,6 +60,7 @@ import { PartsManagerTab } from "./PartsManagerTab";
 import { MaintenanceBookTab } from "./MaintenanceBookTab";
 import { SetupsTab } from "./SetupsTab";
 import { ShareVehicleModal } from "./ShareVehicleModal";
+import { PitCheckLogo } from "./PitCheckLogo";
 import { exportVehicleDossierPdf } from "@/lib/export-dossier";
 import {
   clearOfflineData,
@@ -713,9 +714,7 @@ export function GarageApp() {
             className="flex items-center gap-3 text-left transition hover:opacity-90"
             title="Volver a Mi Garaje"
           >
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-orange-500 to-orange-600 shadow-lg shadow-orange-600/25 ring-1 ring-orange-400/30">
-              <Wrench className="h-4.5 w-4.5 text-white" />
-            </div>
+            <PitCheckLogo className="h-10 w-10 shrink-0 drop-shadow-[0_4px_14px_rgba(255,90,31,0.22)]" />
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-base font-extrabold tracking-tight text-white">
