@@ -193,6 +193,8 @@ export async function POST(request: NextRequest) {
       vehicle?: Vehicle;
       prompt?: string;
       existingTitles?: string[];
+      imageBase64?: string;
+      imageMimeType?: string;
     };
 
     const vehicle = body.vehicle;
@@ -200,10 +202,12 @@ export async function POST(request: NextRequest) {
     const existingTitles = Array.isArray(body.existingTitles)
       ? body.existingTitles
       : [];
+    const imageBase64 = body.imageBase64?.trim();
+    const imageMimeType = body.imageMimeType?.trim() || "image/jpeg";
 
-    if (!vehicle || !prompt) {
+    if (!vehicle || (!prompt && !imageBase64)) {
       return NextResponse.json(
-        { error: "Faltan datos del vehículo o la consulta." },
+        { error: "Faltan datos del vehículo, consulta o foto." },
         { status: 400 }
       );
     }
@@ -268,11 +272,29 @@ Genera entre 4 y 8 tareas muy específicas y útiles para este modelo concreto.`
     let response: Awaited<ReturnType<typeof ai.models.generateContent>> | null = null;
     let lastError: unknown = null;
 
+    const userContentParts: Array<
+      | { text: string }
+      | { inlineData: { data: string; mimeType: string } }
+    > = [
+      {
+        text: `Consulta del propietario: ${
+          prompt ||
+          "Analiza esta foto del vehículo o pieza, diagnostica qué ves y genera tareas concretas para la checklist."
+        }`,
+      },
+    ];
+
+    if (imageBase64) {
+      userContentParts.push({
+        inlineData: { data: imageBase64, mimeType: imageMimeType },
+      });
+    }
+
     for (const attempt of attempts) {
       try {
         response = await ai.models.generateContent({
           model: attempt.model,
-          contents: `Consulta del propietario: ${prompt}`,
+          contents: [{ role: "user", parts: userContentParts }],
           config: {
             systemInstruction: systemPrompt,
             ...(attempt.useSearch ? { tools: [{ googleSearch: {} }] } : {}),

@@ -27,6 +27,7 @@ export async function POST(request: NextRequest) {
       mileage: Math.max(0, Number(body.mileage) || 0),
       nickname: (body.nickname ?? "").trim(),
       notes: (body.notes ?? "").trim(),
+      photo_url: typeof body.photo_url === "string" ? body.photo_url : "",
     });
 
     return NextResponse.json({ vehicle }, { status: 201 });

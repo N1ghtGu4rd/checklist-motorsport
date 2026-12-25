@@ -3,6 +3,7 @@
 import { useState } from "react";
 import {
   AlertTriangle,
+  Camera,
   Check,
   CheckSquare,
   ExternalLink,
@@ -14,6 +15,7 @@ import {
   Square,
   X,
 } from "lucide-react";
+import { compressImageFile, CompressedImage } from "@/lib/image-utils";
 import {
   AiMechanicResponse,
   AiSuggestedTask,
@@ -55,11 +57,24 @@ export function AiAssistantDrawer({
   const [selectedIndexes, setSelectedIndexes] = useState<Set<number>>(new Set());
   const [adding, setAdding] = useState(false);
   const [addedBanner, setAddedBanner] = useState<string | null>(null);
+  const [attachedPhoto, setAttachedPhoto] = useState<CompressedImage | null>(null);
 
   if (!open || !vehicle) return null;
 
+  async function handlePhotoSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const compressed = await compressImageFile(file, 1024, 0.8);
+      setAttachedPhoto(compressed);
+      setError(null);
+    } catch {
+      setError("No se pudo procesar la foto.");
+    }
+  }
+
   async function runQuery(queryText: string) {
-    if (!queryText.trim() || !vehicle) return;
+    if ((!queryText.trim() && !attachedPhoto) || !vehicle) return;
     if (typeof navigator !== "undefined" && !navigator.onLine) {
       setError(
         "Sin cobertura: el Asistente IA necesita conexión a internet para buscar datos técnicos. Puedes seguir usando tu checklist offline y se sincronizará al recuperar señal."
@@ -79,6 +94,12 @@ export function AiAssistantDrawer({
           vehicle,
           prompt: queryText.trim(),
           existingTitles: existingTasks.map((t) => t.title),
+          ...(attachedPhoto
+            ? {
+                imageBase64: attachedPhoto.base64,
+                imageMimeType: attachedPhoto.mimeType,
+              }
+            : {}),
         }),
       });
       const data = await res.json();
@@ -184,29 +205,71 @@ export function AiAssistantDrawer({
             </div>
           </div>
 
-          {/* Custom Prompt Form */}
+          {/* Custom Prompt + Vision Photo Form */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
               runQuery(prompt);
             }}
-            className="space-y-2"
+            className="space-y-2.5"
           >
-            <label className="block text-xs font-medium uppercase tracking-wider text-slate-400">
-              Describe un síntoma, ruido o proyecto
-            </label>
+            <div className="flex items-center justify-between">
+              <label className="block text-xs font-medium uppercase tracking-wider text-slate-400">
+                Describe un síntoma o sube una foto (Gemini Vision)
+              </label>
+              <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-orange-500/40 bg-orange-500/10 px-2.5 py-1 text-[11px] font-semibold text-orange-300 hover:bg-orange-500/20">
+                <Camera className="h-3.5 w-3.5" />
+                <span>{attachedPhoto ? "Cambiar foto" : "Adjuntar foto"}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={handlePhotoSelect}
+                  className="hidden"
+                />
+              </label>
+            </div>
+
+            {attachedPhoto && (
+              <div className="relative inline-flex items-center gap-2.5 rounded-xl border border-orange-500/40 bg-[#0b0e15] p-2">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={attachedPhoto.dataUrl}
+                  alt="Foto de diagnóstico"
+                  className="h-14 w-14 rounded-lg object-cover"
+                />
+                <div className="pr-6 text-xs">
+                  <p className="font-semibold text-white">Foto lista para diagnóstico IA</p>
+                  <p className="text-[11px] text-slate-400">
+                    Bujía, fuga, disco, neumático o testigo
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setAttachedPhoto(null)}
+                  className="absolute right-1.5 top-1.5 rounded-md p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+
             <div className="flex gap-2">
               <input
                 type="text"
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
-                placeholder="Ej. Vibra al frenar a 100 km/h y cuesta arrancar en frío..."
-                className="flex-1 rounded-xl border border-[#252c40] bg-[#0a0d14] px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-rose-500 focus:outline-none"
+                placeholder={
+                  attachedPhoto
+                    ? "Opcional: añade contexto sobre la foto..."
+                    : "Ej. Vibra al frenar a 100 km/h o adjunta una foto..."
+                }
+                className="flex-1 rounded-xl border border-[#252c40] bg-[#0a0d14] px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-orange-500 focus:outline-none"
               />
               <button
                 type="submit"
-                disabled={loading || !prompt.trim()}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-rose-500 disabled:opacity-50"
+                disabled={loading || (!prompt.trim() && !attachedPhoto)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-orange-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-orange-500 disabled:opacity-50"
               >
                 {loading ? (
                   <Loader2 className="h-4 w-4 animate-spin" />

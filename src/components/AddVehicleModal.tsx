@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Bike, Car, Check, Loader2, Search, X } from "lucide-react";
+import { Bike, Camera, Car, Check, Loader2, Search, X } from "lucide-react";
+import { compressImageFile } from "@/lib/image-utils";
 import { Vehicle, VehicleType } from "@/types/garage";
 
 interface AddVehicleModalProps {
@@ -33,7 +34,19 @@ export function AddVehicleModal({
   const [mileage, setMileage] = useState(0);
   const [nickname, setNickname] = useState("");
   const [notes, setNotes] = useState("");
+  const [photoUrl, setPhotoUrl] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
+  async function handlePhotoUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const compressed = await compressImageFile(file, 840, 0.78);
+      setPhotoUrl(compressed.dataUrl);
+    } catch {
+      // ignore invalid image
+    }
+  }
 
   // Fetch makes whenever type or query changes
   useEffect(() => {
@@ -123,6 +136,7 @@ export function AddVehicleModal({
         mileage: Math.max(0, Number(mileage) || 0),
         nickname: nickname.trim() || `${finalMake} ${finalModel}`,
         notes: notes.trim(),
+        photo_url: photoUrl,
       });
       // reset
       setMakeQuery("");
@@ -133,6 +147,7 @@ export function AddVehicleModal({
       setMileage(0);
       setNickname("");
       setNotes("");
+      setPhotoUrl("");
       onClose();
     } finally {
       setSubmitting(false);
@@ -417,6 +432,42 @@ export function AddVehicleModal({
                 placeholder="Ej. Puesta a punto tras 2 años parado"
                 className="w-full rounded-xl border border-[#252c40] bg-[#0d1018] px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-rose-500 focus:outline-none"
               />
+            </div>
+          </div>
+
+          {/* Optional Vehicle Photo */}
+          <div>
+            <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400">
+              Foto del vehículo (opcional)
+            </label>
+            <div className="flex items-center gap-3">
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[#252c40] bg-[#0d1018] px-3.5 py-2 text-xs font-medium text-slate-200 hover:border-orange-500/60">
+                <Camera className="h-4 w-4 text-orange-400" />
+                <span>{photoUrl ? "Cambiar foto" : "Subir foto de tu coche/moto"}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handlePhotoUpload}
+                  className="hidden"
+                />
+              </label>
+              {photoUrl && (
+                <div className="flex items-center gap-2">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={photoUrl}
+                    alt="Vista previa vehículo"
+                    className="h-11 w-16 rounded-lg border border-[#252c40] object-cover"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setPhotoUrl("")}
+                    className="text-xs text-slate-400 hover:text-red-400"
+                  >
+                    Quitar
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 

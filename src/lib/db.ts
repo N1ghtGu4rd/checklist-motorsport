@@ -135,6 +135,7 @@ export async function ensurePostgresReady(): Promise<Pool> {
         );
 
         ALTER TABLE app_vehicles ADD COLUMN IF NOT EXISTS share_token TEXT UNIQUE;
+        ALTER TABLE app_vehicles ADD COLUMN IF NOT EXISTS photo_url TEXT NOT NULL DEFAULT '';
 
         CREATE TABLE IF NOT EXISTS app_checklist_items (
           id TEXT PRIMARY KEY,
@@ -702,7 +703,7 @@ export async function getUserGarage(userId: string): Promise<{
     const pool = await ensurePostgresReady();
     const vRes = await pool.query(
       `SELECT v.id, v.type, v.make, v.model, v.year, v.trim_engine, v.mileage,
-              v.nickname, v.notes, v.share_token, v.created_at::text,
+              v.nickname, v.notes, v.photo_url, v.share_token, v.created_at::text,
               (v.user_id <> $1) AS is_shared,
               u.username AS owner_username
        FROM app_vehicles v
@@ -757,8 +758,8 @@ export async function createVehicleForUser(
   if (getConnectionString()) {
     const pool = await ensurePostgresReady();
     await pool.query(
-      `INSERT INTO app_vehicles (id, user_id, type, make, model, year, trim_engine, mileage, nickname, notes)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      `INSERT INTO app_vehicles (id, user_id, type, make, model, year, trim_engine, mileage, nickname, notes, photo_url)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
       [
         id,
         userId,
@@ -770,6 +771,7 @@ export async function createVehicleForUser(
         vehicle.mileage,
         vehicle.nickname,
         vehicle.notes,
+        vehicle.photo_url ?? "",
       ]
     );
     return vehicle;
@@ -779,6 +781,53 @@ export async function createVehicleForUser(
   store.vehicles.unshift({ ...vehicle, user_id: userId });
   writeLocalStore(store);
   return vehicle;
+}
+
+export async function updateVehicleForUser(
+  userId: string,
+  vehicleId: string,
+  patch: Partial<Pick<Vehicle, "photo_url" | "mileage" | "notes" | "nickname" | "trim_engine">>
+): Promise<boolean> {
+  if (getConnectionString()) {
+    const pool = await ensurePostgresReady();
+    const sets: string[] = [];
+    const values: unknown[] = [];
+    let idx = 1;
+    if (patch.photo_url !== undefined) {
+      sets.push(`photo_url = $${idx++}`);
+      values.push(patch.photo_url);
+    }
+    if (patch.mileage !== undefined) {
+      sets.push(`mileage = $${idx++}`);
+      values.push(Math.max(0, Number(patch.mileage) || 0));
+    }
+    if (patch.notes !== undefined) {
+      sets.push(`notes = $${idx++}`);
+      values.push(patch.notes);
+    }
+    if (patch.nickname !== undefined) {
+      sets.push(`nickname = $${idx++}`);
+      values.push(patch.nickname);
+    }
+    if (patch.trim_engine !== undefined) {
+      sets.push(`trim_engine = $${idx++}`);
+      values.push(patch.trim_engine);
+    }
+    if (sets.length === 0) return true;
+    values.push(vehicleId, userId);
+    const res = await pool.query(
+      `UPDATE app_vehicles SET ${sets.join(", ")} WHERE id = $${idx++} AND user_id = $${idx}`,
+      values
+    );
+    return (res.rowCount ?? 0) > 0;
+  }
+
+  const store = readLocalStore();
+  const v = store.vehicles.find((x) => x.id === vehicleId && x.user_id === userId);
+  if (!v) return false;
+  Object.assign(v, patch);
+  writeLocalStore(store);
+  return true;
 }
 
 export async function deleteVehicleForUser(

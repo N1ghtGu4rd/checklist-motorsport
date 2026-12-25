@@ -31,6 +31,7 @@ export interface Vehicle {
   mileage: number;
   nickname: string;
   notes: string;
+  photo_url?: string;
   share_token?: string | null;
   is_shared?: boolean;
   owner_username?: string;

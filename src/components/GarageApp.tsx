@@ -4,8 +4,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
+  BarChart3,
   Bike,
   BookOpen,
+  Camera,
   Car,
   Check,
   CheckCircle2,
@@ -20,6 +22,7 @@ import {
   LogOut,
   Package,
   Plus,
+  Receipt,
   RefreshCw,
   RotateCcw,
   Search,
@@ -28,8 +31,10 @@ import {
   ShieldCheck,
   Sliders,
   Sparkles,
+  Sun,
   Trash2,
   User,
+  Volume2,
   Wifi,
   WifiOff,
   Wrench,
@@ -61,7 +66,10 @@ import { MaintenanceBookTab } from "./MaintenanceBookTab";
 import { SetupsTab } from "./SetupsTab";
 import { ShareVehicleModal } from "./ShareVehicleModal";
 import { PitCheckLogo } from "./PitCheckLogo";
+import { InvoiceScannerModal } from "./InvoiceScannerModal";
+import { ExpensesDashboardTab } from "./ExpensesDashboardTab";
 import { exportVehicleDossierPdf } from "@/lib/export-dossier";
+import { compressImageFile } from "@/lib/image-utils";
 import {
   clearOfflineData,
   enqueueSyncOperation,
@@ -113,10 +121,14 @@ export function GarageApp() {
   const [adminOpen, setAdminOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [invoiceOpen, setInvoiceOpen] = useState(false);
+
+  // Workshop Mode ("Manos sucias" — Screen Wake Lock + Large Controls + Voice)
+  const [workshopMode, setWorkshopMode] = useState(false);
 
   // Active Vehicle Sub-Tabs & Module Data
   const [activeTab, setActiveTab] = useState<
-    "checklist" | "specs" | "parts" | "maintenance" | "setups"
+    "checklist" | "specs" | "parts" | "maintenance" | "expenses" | "setups"
   >("checklist");
   const [moduleLoading, setModuleLoading] = useState(false);
   const [vehicleSpecs, setVehicleSpecs] = useState<VehicleSpecsRecord | null>(
@@ -168,6 +180,64 @@ export function GarageApp() {
       setLoading(false);
     }
   }, []);
+
+  // Screen Wake Lock when Workshop Mode is active
+  useEffect(() => {
+    if (!workshopMode || typeof navigator === "undefined") return;
+    let sentinel: { release: () => Promise<void> } | null = null;
+    const nav = navigator as Navigator & {
+      wakeLock?: { request: (type: "screen") => Promise<{ release: () => Promise<void> }> };
+    };
+    if (nav.wakeLock) {
+      nav.wakeLock
+        .request("screen")
+        .then((s) => {
+          sentinel = s;
+        })
+        .catch(() => {
+          // ignore if browser denies wake lock
+        });
+    }
+    return () => {
+      if (sentinel) {
+        sentinel.release().catch(() => {});
+      }
+    };
+  }, [workshopMode]);
+
+  function speakText(text: string) {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = "es-ES";
+    utter.rate = 1.02;
+    window.speechSynthesis.speak(utter);
+  }
+
+  async function handleUpdateVehiclePhoto(
+    vehicle: Vehicle,
+    e: React.ChangeEvent<HTMLInputElement>
+  ) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const compressed = await compressImageFile(file, 900, 0.8);
+      const nextVehicles = vehicles.map((v) =>
+        v.id === vehicle.id ? { ...v, photo_url: compressed.dataUrl } : v
+      );
+      setVehicles(nextVehicles);
+      await saveOfflineSnapshot({ vehicles: nextVehicles });
+      if (isOnline && !vehicle.id.startsWith("offline-")) {
+        await fetch(`/api/vehicles/${vehicle.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ photo_url: compressed.dataUrl }),
+        });
+      }
+    } catch {
+      // ignore invalid file
+    }
+  }
 
   const syncPendingAndRefresh = useCallback(async () => {
     if (typeof navigator !== "undefined" && !navigator.onLine) return;
@@ -937,21 +1007,34 @@ export function GarageApp() {
                       {/* Pit Bay Visual Header */}
                       <div
                         className={`relative overflow-hidden border-b border-[#1d2430] px-5 pb-4 pt-5 ${
-                          isMoto
-                            ? "bg-gradient-to-br from-cyan-500/15 via-[#121822] to-[#0e1116]"
-                            : "bg-gradient-to-br from-orange-500/15 via-[#171314] to-[#0e1116]"
+                          v.photo_url
+                            ? "min-h-[168px] flex flex-col justify-between"
+                            : isMoto
+                              ? "bg-gradient-to-br from-cyan-500/15 via-[#121822] to-[#0e1116]"
+                              : "bg-gradient-to-br from-orange-500/15 via-[#171314] to-[#0e1116]"
                         }`}
                       >
-                        {/* Giant Watermark Icon */}
-                        <div className="pointer-events-none absolute -bottom-3 -right-3 opacity-[0.07] transition duration-300 group-hover:scale-110 group-hover:opacity-[0.13]">
-                          {isMoto ? (
-                            <Bike className="h-28 w-28 text-cyan-300" />
-                          ) : (
-                            <Car className="h-28 w-28 text-orange-400" />
-                          )}
-                        </div>
+                        {v.photo_url ? (
+                          <>
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={v.photo_url}
+                              alt={`${v.make} ${v.model}`}
+                              className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-55 transition duration-500 group-hover:scale-105"
+                            />
+                            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0e1116] via-[#0e1116]/65 to-[#0e1116]/30" />
+                          </>
+                        ) : (
+                          <div className="pointer-events-none absolute -bottom-3 -right-3 opacity-[0.07] transition duration-300 group-hover:scale-110 group-hover:opacity-[0.13]">
+                            {isMoto ? (
+                              <Bike className="h-28 w-28 text-cyan-300" />
+                            ) : (
+                              <Car className="h-28 w-28 text-orange-400" />
+                            )}
+                          </div>
+                        )}
 
-                        <div className="flex items-center justify-between gap-2">
+                        <div className="relative z-10 flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
                             <span
                               className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider ${
@@ -993,11 +1076,12 @@ export function GarageApp() {
                           </button>
                         </div>
 
-                        <h3 className="mt-4 text-xl font-extrabold tracking-tight text-white">
+                        <div className="relative z-10">
+                        <h3 className="mt-4 text-xl font-extrabold tracking-tight text-white drop-shadow">
                           {v.make} {v.model}
                         </h3>
-                        <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-400">
-                          <span className="font-mono text-slate-300">
+                        <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-300">
+                          <span className="font-mono text-slate-200">
                             {v.year}
                           </span>
                           {v.trim_engine && (
@@ -1007,10 +1091,11 @@ export function GarageApp() {
                             </>
                           )}
                           <span>·</span>
-                          <span className="inline-flex items-center gap-1 font-mono text-slate-300">
+                          <span className="inline-flex items-center gap-1 font-mono text-slate-200">
                             <Gauge className="h-3 w-3 text-orange-400" />
                             {v.mileage.toLocaleString("es-ES")} km
                           </span>
+                        </div>
                         </div>
                       </div>
 
@@ -1110,16 +1195,32 @@ export function GarageApp() {
         ) : (
           /* ==================== FULL-WIDTH VEHICLE WORKSPACE ==================== */
           <main className="space-y-5">
-            {/* Back to Garage + Quick Switcher Bar */}
+            {/* Back to Garage + Workshop Mode + Quick Switcher Bar */}
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <button
-                type="button"
-                onClick={() => setSelectedVehicleId(null)}
-                className="inline-flex items-center gap-2 rounded-xl border border-[#222936] bg-[#0e1116] px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:border-orange-500/50 hover:text-white"
-              >
-                <ArrowLeft className="h-4 w-4 text-orange-400" />
-                Volver a Mi Garaje
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSelectedVehicleId(null)}
+                  className="inline-flex items-center gap-2 rounded-xl border border-[#222936] bg-[#0e1116] px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:border-orange-500/50 hover:text-white"
+                >
+                  <ArrowLeft className="h-4 w-4 text-orange-400" />
+                  Volver a Mi Garaje
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setWorkshopMode((prev) => !prev)}
+                  title="Mantiene la pantalla encendida (Wake Lock), agranda botones para manos sucias y activa lectura por voz"
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${
+                    workshopMode
+                      ? "border-amber-400/60 bg-amber-500/20 text-amber-200 shadow shadow-amber-500/20"
+                      : "border-[#222936] bg-[#0e1116] text-slate-300 hover:border-amber-500/50 hover:text-white"
+                  }`}
+                >
+                  <Sun className={`h-4 w-4 ${workshopMode ? "text-amber-300" : "text-slate-400"}`} />
+                  <span>{workshopMode ? "Modo Taller ACTIVO" : "Modo Taller"}</span>
+                </button>
+              </div>
 
               {vehicles.length > 1 && (
                 <select
@@ -1142,7 +1243,18 @@ export function GarageApp() {
 
             {/* Vehicle Telemetry Header Card */}
             <section className="relative overflow-hidden rounded-3xl border border-[#222936] bg-gradient-to-br from-[#141821] via-[#0e1116] to-[#090b0f] p-5 sm:p-6">
-              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+              {activeVehicle.photo_url && (
+                <>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={activeVehicle.photo_url}
+                    alt={`${activeVehicle.make} ${activeVehicle.model}`}
+                    className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-20"
+                  />
+                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0e1116] via-[#0e1116]/85 to-[#0e1116]/55" />
+                </>
+              )}
+              <div className="relative z-10 flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <span
@@ -1205,6 +1317,27 @@ export function GarageApp() {
                     <Plus className="h-4 w-4" />
                     Nueva tarea
                   </button>
+                  <button
+                    onClick={() => setInvoiceOpen(true)}
+                    title="Escanear factura o ticket con IA"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#2a3344] bg-[#11151d] px-3 py-2 text-xs font-medium text-slate-200 transition hover:border-orange-500/60 hover:text-white"
+                  >
+                    <Receipt className="h-4 w-4 text-orange-400" />
+                    <span className="hidden sm:inline">Factura IA</span>
+                  </button>
+                  <label
+                    title="Subir o cambiar foto del vehículo"
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#2a3344] bg-[#11151d] px-3 py-2 text-xs font-medium text-slate-200 transition hover:border-amber-500/60 hover:text-white"
+                  >
+                    <Camera className="h-4 w-4 text-amber-400" />
+                    <span className="hidden sm:inline">Foto</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => handleUpdateVehiclePhoto(activeVehicle, e)}
+                      className="hidden"
+                    />
+                  </label>
                   <button
                     onClick={() =>
                       exportVehicleDossierPdf({
@@ -1303,6 +1436,12 @@ export function GarageApp() {
                     icon: BookOpen,
                   },
                   {
+                    id: "expenses" as const,
+                    label: "Gastos",
+                    count: 0,
+                    icon: BarChart3,
+                  },
+                  {
                     id: "setups" as const,
                     label: "Setups",
                     count: vehicleSetups.length,
@@ -1364,6 +1503,14 @@ export function GarageApp() {
                     setVehicleLogs(nextLogs);
                     setVehicleReminders(nextReminders);
                   }}
+                />
+              ) : activeTab === "expenses" ? (
+                <ExpensesDashboardTab
+                  vehicle={activeVehicle}
+                  tasks={vehicleTasks}
+                  parts={vehicleParts}
+                  logs={vehicleLogs}
+                  onOpenInvoiceScanner={() => setInvoiceOpen(true)}
                 />
               ) : activeTab === "setups" ? (
                 <SetupsTab
@@ -1549,7 +1696,7 @@ export function GarageApp() {
                               </p>
                             )}
 
-                            {/* Explicit Status Progression Button */}
+                            {/* Explicit Status Progression Button + Workshop Mode Voice */}
                             <div className="mt-3 flex flex-wrap items-center gap-2">
                               <button
                                 type="button"
@@ -1559,7 +1706,9 @@ export function GarageApp() {
                                     NEXT_STATUS[task.status]
                                   )
                                 }
-                                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                                className={`inline-flex items-center gap-1.5 rounded-lg border font-semibold transition ${
+                                  workshopMode ? "px-4 py-2.5 text-sm" : "px-3 py-1.5 text-xs"
+                                } ${
                                   task.status === "todo"
                                     ? "border-amber-500/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
                                     : task.status === "in_progress"
@@ -1584,6 +1733,25 @@ export function GarageApp() {
                                   </>
                                 )}
                               </button>
+
+                              {workshopMode && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    speakText(
+                                      `${task.title}. ${task.description || ""} ${
+                                        task.parts_needed
+                                          ? `Repuestos: ${task.parts_needed}`
+                                          : ""
+                                      }`
+                                    )
+                                  }
+                                  className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-3.5 py-2.5 text-sm font-semibold text-cyan-200 hover:bg-cyan-500/25"
+                                >
+                                  <Volume2 className="h-4 w-4" />
+                                  <span>Leer</span>
+                                </button>
+                              )}
                             </div>
                           </div>
 
@@ -1784,6 +1952,18 @@ export function GarageApp() {
         open={shareOpen}
         vehicle={activeVehicle}
         onClose={() => setShareOpen(false)}
+      />
+
+      <InvoiceScannerModal
+        open={invoiceOpen}
+        vehicle={activeVehicle}
+        onClose={() => setInvoiceOpen(false)}
+        onImported={({ log, parts }) => {
+          if (log) setVehicleLogs((prev) => [log, ...prev]);
+          if (parts && parts.length > 0) {
+            setVehicleParts((prev) => [...parts, ...prev]);
+          }
+        }}
       />
 
       {user.role === "admin" && (
