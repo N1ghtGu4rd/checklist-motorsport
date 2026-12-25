@@ -2,12 +2,14 @@
 
 import { useEffect, useState } from "react";
 import {
+  AlertTriangle,
   Check,
   KeyRound,
   Loader2,
   Mail,
   MapPin,
   Phone,
+  Trash2,
   User,
   X,
 } from "lucide-react";
@@ -18,6 +20,7 @@ interface ProfileModalProps {
   user: AuthenticatedUser;
   onClose: () => void;
   onUpdated: (user: AuthenticatedUser) => void;
+  onAccountDeleted: () => Promise<void>;
 }
 
 export function ProfileModal({
@@ -25,6 +28,7 @@ export function ProfileModal({
   user,
   onClose,
   onUpdated,
+  onAccountDeleted,
 }: ProfileModalProps) {
   const [username, setUsername] = useState(user.username);
   const [displayName, setDisplayName] = useState(user.displayName);
@@ -42,6 +46,13 @@ export function ProfileModal({
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
+  // LOPD-GDD / RGPD Account Deletion state
+  const [showDeleteZone, setShowDeleteZone] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const [deletePassword, setDeletePassword] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
   useEffect(() => {
     if (open) {
       setUsername(user.username);
@@ -55,8 +66,47 @@ export function ProfileModal({
       setConfirmPassword("");
       setError(null);
       setSuccess(null);
+      setShowDeleteZone(false);
+      setDeleteConfirmText("");
+      setDeletePassword("");
+      setDeleteError(null);
     }
   }, [open, user]);
+
+  async function handleDeleteAccount() {
+    setDeleteError(null);
+    if (deleteConfirmText.trim().toUpperCase() !== "ELIMINAR") {
+      setDeleteError("Escribe ELIMINAR en mayúsculas para confirmar.");
+      return;
+    }
+    if (!deletePassword) {
+      setDeleteError("Introduce tu contraseña actual para verificar tu identidad.");
+      return;
+    }
+
+    setDeleting(true);
+    try {
+      const res = await fetch("/api/profile", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          confirmation: deleteConfirmText.trim(),
+          password: deletePassword,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setDeleteError(data.error || "No se pudo eliminar la cuenta.");
+        return;
+      }
+      await onAccountDeleted();
+      onClose();
+    } catch {
+      setDeleteError("Error de conexión. Necesitas cobertura para suprimir tu cuenta del servidor.");
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   if (!open) return null;
 
@@ -287,11 +337,95 @@ export function ProfileModal({
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-5 py-2 text-sm font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-xl bg-orange-600 px-5 py-2 text-sm font-semibold text-white hover:bg-orange-500 disabled:opacity-50"
             >
               {saving && <Loader2 className="h-4 w-4 animate-spin" />}
               Guardar perfil
             </button>
+          </div>
+
+          {/* LOPD-GDD / RGPD Right to Erasure Section */}
+          <div className="rounded-xl border border-red-500/30 bg-red-950/15 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 text-red-400" />
+                <span className="text-xs font-semibold uppercase tracking-wider text-red-300">
+                  Derecho de Supresión (LOPD-GDD / RGPD)
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowDeleteZone((prev) => !prev);
+                  setDeleteError(null);
+                }}
+                className="text-xs font-medium text-red-400 hover:text-red-300 hover:underline"
+              >
+                {showDeleteZone ? "Ocultar" : "Eliminar mi cuenta y datos"}
+              </button>
+            </div>
+
+            {showDeleteZone && (
+              <div className="mt-3 space-y-3 border-t border-red-500/20 pt-3">
+                <p className="text-xs leading-relaxed text-slate-300">
+                  Conforme al <strong>Art. 17 del RGPD y la LOPD-GDD</strong>,
+                  puedes solicitar la supresión definitiva e irreversible de tu
+                  perfil. Se eliminarán permanentemente tus datos personales
+                  (usuario, email, teléfono, ubicación, bio), todos tus
+                  vehículos, checklists, fichas técnicas, recambios, libro de
+                  mantenimiento, setups y la caché local de este dispositivo.
+                </p>
+
+                {deleteError && (
+                  <div className="rounded-lg border border-red-500/40 bg-red-500/15 p-2.5 text-xs text-red-200">
+                    {deleteError}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] text-slate-400">
+                      Escribe <code className="text-red-300">ELIMINAR</code> para confirmar
+                    </label>
+                    <input
+                      type="text"
+                      value={deleteConfirmText}
+                      onChange={(e) => setDeleteConfirmText(e.target.value)}
+                      placeholder="ELIMINAR"
+                      className="w-full rounded-lg border border-red-500/30 bg-[#0b0d12] px-3 py-2 text-xs text-white placeholder-slate-600 focus:border-red-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] text-slate-400">
+                      Tu contraseña actual
+                    </label>
+                    <input
+                      type="password"
+                      value={deletePassword}
+                      onChange={(e) => setDeletePassword(e.target.value)}
+                      placeholder="••••••••"
+                      className="w-full rounded-lg border border-red-500/30 bg-[#0b0d12] px-3 py-2 text-xs text-white placeholder-slate-600 focus:border-red-500 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    disabled={deleting}
+                    onClick={handleDeleteAccount}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-50"
+                  >
+                    {deleting ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Trash2 className="h-3.5 w-3.5" />
+                    )}
+                    Suprimir cuenta definitivamente
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </form>
       </div>

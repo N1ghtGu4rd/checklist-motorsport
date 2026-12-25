@@ -1,6 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSessionUser, setSessionCookie, verifyPassword } from "@/lib/auth";
-import { findUserById, updateUserRecord } from "@/lib/db";
+import {
+  clearSessionCookie,
+  getSessionUser,
+  setSessionCookie,
+  verifyPassword,
+} from "@/lib/auth";
+import {
+  countAdmins,
+  deleteUserById,
+  findUserById,
+  updateUserRecord,
+} from "@/lib/db";
 
 export async function PATCH(request: NextRequest) {
   const session = await getSessionUser();
@@ -95,6 +105,65 @@ export async function PATCH(request: NextRequest) {
     console.error("Profile update error:", err);
     return NextResponse.json(
       { error: "No se pudo actualizar tu perfil." },
+      { status: 500 }
+    );
+  }
+}
+
+// Derecho de supresión (Art. 17 RGPD / LOPD-GDD)
+export async function DELETE(request: NextRequest) {
+  const session = await getSessionUser();
+  if (!session) {
+    return NextResponse.json({ error: "No autenticado." }, { status: 401 });
+  }
+
+  try {
+    const body = (await request.json()) as {
+      password?: string;
+      confirmation?: string;
+    };
+
+    if ((body.confirmation ?? "").trim().toUpperCase() !== "ELIMINAR") {
+      return NextResponse.json(
+        { error: "Debes escribir ELIMINAR para confirmar la supresión definitiva." },
+        { status: 400 }
+      );
+    }
+
+    const dbUser = await findUserById(session.id);
+    if (!dbUser) {
+      await clearSessionCookie();
+      return NextResponse.json({ ok: true });
+    }
+
+    if (!body.password || !verifyPassword(body.password, dbUser.password_hash)) {
+      return NextResponse.json(
+        { error: "La contraseña actual no es correcta." },
+        { status: 400 }
+      );
+    }
+
+    if (dbUser.role === "admin") {
+      const totalAdmins = await countAdmins();
+      if (totalAdmins <= 1) {
+        return NextResponse.json(
+          {
+            error:
+              "Eres el único administrador del sistema. Asigna primero el rol de administrador a otro usuario antes de eliminar tu cuenta.",
+          },
+          { status: 400 }
+        );
+      }
+    }
+
+    await deleteUserById(session.id);
+    await clearSessionCookie();
+
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    console.error("Profile delete error:", err);
+    return NextResponse.json(
+      { error: "No se pudo eliminar la cuenta." },
       { status: 500 }
     );
   }

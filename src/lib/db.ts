@@ -665,6 +665,18 @@ export async function updateUserRecord(
   return toPublicUser(user);
 }
 
+export async function countAdmins(): Promise<number> {
+  if (getConnectionString()) {
+    const pool = await ensurePostgresReady();
+    const res = await pool.query<{ cnt: string }>(
+      `SELECT COUNT(*) AS cnt FROM app_users WHERE role = 'admin'`
+    );
+    return Number(res.rows[0]?.cnt ?? 0);
+  }
+  const store = readLocalStore();
+  return store.users.filter((u) => u.role === "admin").length;
+}
+
 export async function deleteUserById(userId: string): Promise<boolean> {
   if (getConnectionString()) {
     const pool = await ensurePostgresReady();

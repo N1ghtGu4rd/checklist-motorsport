@@ -1764,6 +1764,21 @@ export function GarageApp() {
           setUser(updated);
           saveOfflineSnapshot({ user: updated });
         }}
+        onAccountDeleted={async () => {
+          await clearOfflineData();
+          try {
+            Object.keys(window.localStorage).forEach((k) => {
+              if (k.startsWith("pitcheck_")) window.localStorage.removeItem(k);
+            });
+          } catch {
+            // ignore
+          }
+          setPendingSyncCount(0);
+          setUser(null);
+          setVehicles([]);
+          setTasks([]);
+          setSelectedVehicleId(null);
+        }}
       />
 
       <ShareVehicleModal
