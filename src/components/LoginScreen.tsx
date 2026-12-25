@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2, Lock, ShieldCheck, User } from "lucide-react";
+import { Loader2, Lock, User } from "lucide-react";
 import { PitCheckLogo } from "./PitCheckLogo";
 
 export interface AuthenticatedUser {
@@ -86,11 +86,10 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
                 setMode("login");
                 setError(null);
               }}
-              className={`rounded-xl py-2 text-xs font-semibold transition ${
-                mode === "login"
+              className={`rounded-xl py-2 text-xs font-semibold transition ${mode === "login"
                   ? "bg-[#181e28] text-white shadow"
                   : "text-slate-400 hover:text-slate-200"
-              }`}
+                }`}
             >
               Iniciar sesión
             </button>
@@ -100,11 +99,10 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
                 setMode("register");
                 setError(null);
               }}
-              className={`rounded-xl py-2 text-xs font-semibold transition ${
-                mode === "register"
+              className={`rounded-xl py-2 text-xs font-semibold transition ${mode === "register"
                   ? "bg-[#181e28] text-white shadow"
                   : "text-slate-400 hover:text-slate-200"
-              }`}
+                }`}
             >
               Crear cuenta
             </button>
@@ -180,16 +178,6 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
               {mode === "login" ? "Entrar al garaje" : "Registrar y entrar"}
             </button>
           </form>
-
-          {mode === "login" && (
-            <div className="flex items-center gap-2 border-t border-[#1d2430] bg-[#0a0c10] px-6 py-3 text-[11px] text-slate-400">
-              <ShieldCheck className="h-4 w-4 shrink-0 text-cyan-400" />
-              <span>
-                Admin inicial: <code className="text-slate-200">admin</code> /{" "}
-                <code className="text-slate-200">admin123</code>
-              </span>
-            </div>
-          )}
         </div>
       </div>
     </div>
