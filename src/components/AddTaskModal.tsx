@@ -194,6 +194,7 @@ export function AddTaskModal({
               </label>
               <input
                 type="number"
+                step="0.01"
                 min={0}
                 value={estimatedCost}
                 onChange={(e) => setEstimatedCost(Number(e.target.value))}

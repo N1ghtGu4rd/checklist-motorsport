@@ -100,7 +100,7 @@ Reglas:
     return NextResponse.json({
       detected: {
         trip_km: parsed.trip_km ? Number(parsed.trip_km) : null,
-        odometer_km: parsed.odometer_km ? Math.round(Number(parsed.odometer_km)) : null,
+        odometer_km: parsed.odometer_km ? Number(parsed.odometer_km) : null,
         liters: parsed.liters ? Number(parsed.liters) : null,
         price_per_liter: parsed.price_per_liter ? Number(parsed.price_per_liter) : null,
         total_cost: parsed.total_cost ? Number(parsed.total_cost) : null,

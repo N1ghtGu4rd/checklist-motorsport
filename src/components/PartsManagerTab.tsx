@@ -179,6 +179,7 @@ export function PartsManagerTab({
             />
             <input
               type="number"
+              step="0.01"
               min={0}
               value={estimatedCost}
               onChange={(e) => setEstimatedCost(Number(e.target.value))}
@@ -188,6 +189,7 @@ export function PartsManagerTab({
             />
             <input
               type="number"
+              step="0.01"
               min={0}
               value={actualCost}
               onChange={(e) => setActualCost(Number(e.target.value))}

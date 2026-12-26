@@ -54,7 +54,7 @@ export async function POST(
     vehicle_id: id,
     fill_date: (body.fill_date || new Date().toISOString().slice(0, 10)).slice(0, 10),
     trip_km: tripKm,
-    odometer_km: Math.max(0, Math.round(Number(body.odometer_km) || 0)),
+    odometer_km: Math.max(0, Number(body.odometer_km) || 0),
     liters,
     price_per_liter: pricePerLiter,
     total_cost: totalCost,

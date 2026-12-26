@@ -51,7 +51,7 @@ export async function getVehicleFuelLogs(vehicleId: string): Promise<FuelLog[]> 
     const res = await pool.query(
       `SELECT id, vehicle_id, fill_date,
               trip_km::float8 AS trip_km,
-              odometer_km,
+              odometer_km::float8 AS odometer_km,
               liters::float8 AS liters,
               price_per_liter::float8 AS price_per_liter,
               total_cost::float8 AS total_cost,

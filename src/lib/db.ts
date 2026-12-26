@@ -136,6 +136,7 @@ export async function ensurePostgresReady(): Promise<Pool> {
 
         ALTER TABLE app_vehicles ADD COLUMN IF NOT EXISTS share_token TEXT UNIQUE;
         ALTER TABLE app_vehicles ADD COLUMN IF NOT EXISTS photo_url TEXT NOT NULL DEFAULT '';
+        ALTER TABLE app_vehicles ALTER COLUMN mileage TYPE NUMERIC(12, 2);
 
         CREATE TABLE IF NOT EXISTS app_checklist_items (
           id TEXT PRIMARY KEY,
@@ -262,6 +263,10 @@ export async function ensurePostgresReady(): Promise<Pool> {
         CREATE INDEX IF NOT EXISTS idx_app_setups_vehicle ON app_setups(vehicle_id);
         CREATE INDEX IF NOT EXISTS idx_app_fuel_vehicle ON app_fuel_logs(vehicle_id);
         CREATE INDEX IF NOT EXISTS idx_app_inventory_user ON app_inventory(user_id);
+
+        ALTER TABLE app_maintenance_logs ALTER COLUMN mileage TYPE NUMERIC(12, 2);
+        ALTER TABLE app_reminders ALTER COLUMN due_mileage TYPE NUMERIC(12, 2);
+        ALTER TABLE app_fuel_logs ALTER COLUMN odometer_km TYPE NUMERIC(12, 2);
       `);
 
       // Auto-generate initial admin user on first deployment if no admin exists
@@ -733,7 +738,8 @@ export async function getUserGarage(userId: string): Promise<{
   if (getConnectionString()) {
     const pool = await ensurePostgresReady();
     const vRes = await pool.query(
-      `SELECT v.id, v.type, v.make, v.model, v.year, v.trim_engine, v.mileage,
+      `SELECT v.id, v.type, v.make, v.model, v.year, v.trim_engine,
+              v.mileage::float8 AS mileage,
               v.nickname, v.notes, v.photo_url, v.share_token, v.created_at::text,
               (v.user_id <> $1) AS is_shared,
               u.username AS owner_username

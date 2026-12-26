@@ -255,14 +255,17 @@ export async function getVehicleMaintenance(vehicleId: string): Promise<{
     const pool = await ensurePostgresReady();
     const [lRes, rRes] = await Promise.all([
       pool.query(
-        `SELECT id, vehicle_id, title, category, service_date, mileage,
+        `SELECT id, vehicle_id, title, category, service_date,
+                mileage::float8 AS mileage,
                 cost::float8 AS cost, workshop, notes, created_at::text
          FROM app_maintenance_logs WHERE vehicle_id = $1
          ORDER BY service_date DESC, created_at DESC`,
         [vehicleId]
       ),
       pool.query(
-        `SELECT id, vehicle_id, title, due_date, due_mileage, notes, completed, created_at::text
+        `SELECT id, vehicle_id, title, due_date,
+                due_mileage::float8 AS due_mileage,
+                notes, completed, created_at::text
          FROM app_reminders WHERE vehicle_id = $1
          ORDER BY completed ASC, due_date ASC NULLS LAST, due_mileage ASC NULLS LAST`,
         [vehicleId]
@@ -573,7 +576,8 @@ export async function getPublicSharedVehicle(token: string): Promise<{
   if (getConnectionString()) {
     const pool = await ensurePostgresReady();
     const vRes = await pool.query(
-      `SELECT v.id, v.type, v.make, v.model, v.year, v.trim_engine, v.mileage,
+      `SELECT v.id, v.type, v.make, v.model, v.year, v.trim_engine,
+              v.mileage::float8 AS mileage,
               v.nickname, v.notes, v.created_at::text, u.username AS owner_username
        FROM app_vehicles v
        JOIN app_users u ON u.id = v.user_id

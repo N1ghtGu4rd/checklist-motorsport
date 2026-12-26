@@ -399,6 +399,7 @@ export function AddVehicleModal({
               </label>
               <input
                 type="number"
+                step="any"
                 min={0}
                 value={mileage}
                 onChange={(e) => setMileage(Number(e.target.value))}

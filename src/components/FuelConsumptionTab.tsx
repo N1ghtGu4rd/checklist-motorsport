@@ -395,6 +395,7 @@ export function FuelConsumptionTab({
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
           <input
             type="number"
+            step="any"
             min="0"
             value={odometerKm}
             onChange={(e) => setOdometerKm(e.target.value)}

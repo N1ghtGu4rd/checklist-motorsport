@@ -210,6 +210,7 @@ export function MaintenanceBookTab({
           />
           <input
             type="number"
+            step="any"
             min={0}
             value={remKm}
             onChange={(e) => setRemKm(e.target.value)}
@@ -355,6 +356,7 @@ export function MaintenanceBookTab({
           />
           <input
             type="number"
+            step="any"
             min={0}
             value={logKm}
             onChange={(e) => setLogKm(Number(e.target.value))}
@@ -363,6 +365,7 @@ export function MaintenanceBookTab({
           />
           <input
             type="number"
+            step="0.01"
             min={0}
             value={logCost}
             onChange={(e) => setLogCost(Number(e.target.value))}
