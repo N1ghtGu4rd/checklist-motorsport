@@ -1,8 +1,15 @@
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
-import { FuelLog, InventoryItem } from "@/types/garage";
+import { FuelLog, InventoryItem, PartItem, VehicleType } from "@/types/garage";
 import { ensurePostgresReady, getConnectionString } from "./db";
+
+export interface InventoryVehiclePart extends PartItem {
+  vehicle_make: string;
+  vehicle_model: string;
+  vehicle_year: number;
+  vehicle_type: VehicleType;
+}
 
 interface LocalFuelInvStore {
   fuelLogs: FuelLog[];
@@ -227,6 +234,42 @@ export async function updateInventoryItem(
   };
   writeLocal(store);
   return true;
+}
+
+export async function getUserVehiclePartsForInventory(
+  userId: string
+): Promise<InventoryVehiclePart[]> {
+  if (getConnectionString()) {
+    const pool = await ensurePostgresReady();
+    const res = await pool.query(
+      `SELECT
+         p.id, p.vehicle_id, p.name, p.oem_ref, p.supplier, p.buy_url,
+         p.status, p.quantity,
+         p.estimated_cost::float8 AS estimated_cost,
+         p.actual_cost::float8 AS actual_cost,
+         p.notes, p.created_at::text,
+         v.make AS vehicle_make,
+         v.model AS vehicle_model,
+         v.year AS vehicle_year,
+         v.type AS vehicle_type
+       FROM app_parts p
+       JOIN app_vehicles v ON v.id = p.vehicle_id
+       WHERE p.status IN ('in_garage', 'ordered')
+         AND (
+           v.user_id = $1
+           OR EXISTS (
+             SELECT 1 FROM app_vehicle_shares s
+             WHERE s.vehicle_id = v.id AND s.user_id = $1
+           )
+         )
+       ORDER BY
+         CASE WHEN p.status = 'in_garage' THEN 0 ELSE 1 END,
+         p.created_at DESC`,
+      [userId]
+    );
+    return res.rows as InventoryVehiclePart[];
+  }
+  return [];
 }
 
 export async function deleteInventoryItem(

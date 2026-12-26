@@ -4,6 +4,7 @@ import {
   createInventoryItem,
   deleteInventoryItem,
   getUserInventory,
+  getUserVehiclePartsForInventory,
   updateInventoryItem,
 } from "@/lib/db-fuel-inventory";
 import { InventoryCategory, InventoryItem } from "@/types/garage";
@@ -12,8 +13,11 @@ export async function GET() {
   const session = await getSessionUser();
   if (!session) return NextResponse.json({ error: "No autenticado." }, { status: 401 });
 
-  const items = await getUserInventory(session.id);
-  return NextResponse.json({ items });
+  const [items, vehicleParts] = await Promise.all([
+    getUserInventory(session.id),
+    getUserVehiclePartsForInventory(session.id),
+  ]);
+  return NextResponse.json({ items, vehicleParts });
 }
 
 export async function POST(request: NextRequest) {
