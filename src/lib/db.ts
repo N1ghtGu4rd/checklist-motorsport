@@ -224,6 +224,35 @@ export async function ensurePostgresReady(): Promise<Pool> {
           PRIMARY KEY (vehicle_id, user_id)
         );
 
+        CREATE TABLE IF NOT EXISTS app_fuel_logs (
+          id TEXT PRIMARY KEY,
+          vehicle_id TEXT NOT NULL REFERENCES app_vehicles(id) ON DELETE CASCADE,
+          fill_date TEXT NOT NULL,
+          trip_km NUMERIC(10, 2) NOT NULL DEFAULT 0,
+          odometer_km INTEGER NOT NULL DEFAULT 0,
+          liters NUMERIC(10, 2) NOT NULL DEFAULT 0,
+          price_per_liter NUMERIC(10, 3) NOT NULL DEFAULT 0,
+          total_cost NUMERIC(10, 2) NOT NULL DEFAULT 0,
+          fuel_type TEXT NOT NULL DEFAULT 'Gasolina 95',
+          station TEXT NOT NULL DEFAULT '',
+          full_tank BOOLEAN NOT NULL DEFAULT TRUE,
+          notes TEXT NOT NULL DEFAULT '',
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+
+        CREATE TABLE IF NOT EXISTS app_inventory (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+          name TEXT NOT NULL,
+          category TEXT NOT NULL DEFAULT 'fluidos',
+          quantity NUMERIC(10, 2) NOT NULL DEFAULT 1,
+          unit TEXT NOT NULL DEFAULT 'uds',
+          min_quantity NUMERIC(10, 2) NOT NULL DEFAULT 0,
+          location TEXT NOT NULL DEFAULT '',
+          notes TEXT NOT NULL DEFAULT '',
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+
         CREATE INDEX IF NOT EXISTS idx_app_vehicles_user ON app_vehicles(user_id);
         CREATE INDEX IF NOT EXISTS idx_app_tasks_vehicle ON app_checklist_items(vehicle_id);
         CREATE INDEX IF NOT EXISTS idx_app_tasks_user ON app_checklist_items(user_id);
@@ -231,6 +260,8 @@ export async function ensurePostgresReady(): Promise<Pool> {
         CREATE INDEX IF NOT EXISTS idx_app_logs_vehicle ON app_maintenance_logs(vehicle_id);
         CREATE INDEX IF NOT EXISTS idx_app_reminders_vehicle ON app_reminders(vehicle_id);
         CREATE INDEX IF NOT EXISTS idx_app_setups_vehicle ON app_setups(vehicle_id);
+        CREATE INDEX IF NOT EXISTS idx_app_fuel_vehicle ON app_fuel_logs(vehicle_id);
+        CREATE INDEX IF NOT EXISTS idx_app_inventory_user ON app_inventory(user_id);
       `);
 
       // Auto-generate initial admin user on first deployment if no admin exists

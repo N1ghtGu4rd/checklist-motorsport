@@ -87,8 +87,8 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
                 setError(null);
               }}
               className={`rounded-xl py-2 text-xs font-semibold transition ${mode === "login"
-                  ? "bg-[#181e28] text-white shadow"
-                  : "text-slate-400 hover:text-slate-200"
+                ? "bg-[#181e28] text-white shadow"
+                : "text-slate-400 hover:text-slate-200"
                 }`}
             >
               Iniciar sesión
@@ -100,8 +100,8 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
                 setError(null);
               }}
               className={`rounded-xl py-2 text-xs font-semibold transition ${mode === "register"
-                  ? "bg-[#181e28] text-white shadow"
-                  : "text-slate-400 hover:text-slate-200"
+                ? "bg-[#181e28] text-white shadow"
+                : "text-slate-400 hover:text-slate-200"
                 }`}
             >
               Crear cuenta

@@ -7,6 +7,7 @@ import {
   BarChart3,
   Bike,
   BookOpen,
+  Boxes,
   Camera,
   Car,
   Check,
@@ -15,6 +16,7 @@ import {
   Clock,
   Edit3,
   FileDown,
+  Fuel,
   Gauge,
   Kanban,
   ListChecks,
@@ -42,6 +44,7 @@ import {
 import {
   CATEGORY_META,
   ChecklistItem,
+  FuelLog,
   MaintenanceLog,
   MaintenanceReminder,
   PRIORITY_META,
@@ -68,6 +71,8 @@ import { ShareVehicleModal } from "./ShareVehicleModal";
 import { PitCheckLogo } from "./PitCheckLogo";
 import { InvoiceScannerModal } from "./InvoiceScannerModal";
 import { ExpensesDashboardTab } from "./ExpensesDashboardTab";
+import { FuelConsumptionTab } from "./FuelConsumptionTab";
+import { GarageInventoryModal } from "./GarageInventoryModal";
 import { exportVehicleDossierPdf } from "@/lib/export-dossier";
 import { compressImageFile } from "@/lib/image-utils";
 import {
@@ -122,13 +127,14 @@ export function GarageApp() {
   const [profileOpen, setProfileOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [invoiceOpen, setInvoiceOpen] = useState(false);
+  const [inventoryOpen, setInventoryOpen] = useState(false);
 
   // Workshop Mode ("Manos sucias" — Screen Wake Lock + Large Controls + Voice)
   const [workshopMode, setWorkshopMode] = useState(false);
 
   // Active Vehicle Sub-Tabs & Module Data
   const [activeTab, setActiveTab] = useState<
-    "checklist" | "specs" | "parts" | "maintenance" | "expenses" | "setups"
+    "checklist" | "specs" | "parts" | "maintenance" | "fuel" | "expenses" | "setups"
   >("checklist");
   const [moduleLoading, setModuleLoading] = useState(false);
   const [vehicleSpecs, setVehicleSpecs] = useState<VehicleSpecsRecord | null>(
@@ -140,6 +146,7 @@ export function GarageApp() {
     MaintenanceReminder[]
   >([]);
   const [vehicleSetups, setVehicleSetups] = useState<VehicleSetup[]>([]);
+  const [vehicleFuelLogs, setVehicleFuelLogs] = useState<FuelLog[]>([]);
 
   // Offline & Sync State
   const [isOnline, setIsOnline] = useState(true);
@@ -354,6 +361,7 @@ export function GarageApp() {
       setVehicleLogs([]);
       setVehicleReminders([]);
       setVehicleSetups([]);
+      setVehicleFuelLogs([]);
       return;
     }
 
@@ -366,11 +374,12 @@ export function GarageApp() {
         if (vid.startsWith("offline-") || (typeof navigator !== "undefined" && !navigator.onLine)) {
           throw new Error("offline");
         }
-        const [sRes, pRes, mRes, stRes] = await Promise.all([
+        const [sRes, pRes, mRes, stRes, fRes] = await Promise.all([
           fetch(`/api/vehicles/${vid}/specs`),
           fetch(`/api/vehicles/${vid}/parts`),
           fetch(`/api/vehicles/${vid}/maintenance`),
           fetch(`/api/vehicles/${vid}/setups`),
+          fetch(`/api/vehicles/${vid}/fuel`),
         ]);
         if (cancelled) return;
         const specsData = sRes.ok ? (await sRes.json()).specs ?? null : null;
@@ -379,12 +388,14 @@ export function GarageApp() {
           ? await mRes.json()
           : { logs: [], reminders: [] };
         const setupsData = stRes.ok ? (await stRes.json()).setups ?? [] : [];
+        const fuelData = fRes.ok ? (await fRes.json()).fuelLogs ?? [] : [];
 
         setVehicleSpecs(specsData);
         setVehicleParts(partsData);
         setVehicleLogs(maintData.logs ?? []);
         setVehicleReminders(maintData.reminders ?? []);
         setVehicleSetups(setupsData);
+        setVehicleFuelLogs(fuelData);
 
         try {
           window.localStorage.setItem(
@@ -395,6 +406,7 @@ export function GarageApp() {
               logs: maintData.logs ?? [],
               reminders: maintData.reminders ?? [],
               setups: setupsData,
+              fuelLogs: fuelData,
             })
           );
         } catch {
@@ -411,12 +423,14 @@ export function GarageApp() {
             setVehicleLogs(parsed.logs ?? []);
             setVehicleReminders(parsed.reminders ?? []);
             setVehicleSetups(parsed.setups ?? []);
+            setVehicleFuelLogs(parsed.fuelLogs ?? []);
           } else {
             setVehicleSpecs(null);
             setVehicleParts([]);
             setVehicleLogs([]);
             setVehicleReminders([]);
             setVehicleSetups([]);
+            setVehicleFuelLogs([]);
           }
         } catch {
           // ignore
@@ -840,6 +854,15 @@ export function GarageApp() {
                 <span>En línea</span>
               </span>
             )}
+
+            <button
+              onClick={() => setInventoryOpen(true)}
+              title="Inventario de consumibles y herramientas del garaje"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#222936] bg-[#11151d] px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-cyan-500/50 hover:text-white"
+            >
+              <Boxes className="h-3.5 w-3.5 text-cyan-400" />
+              <span className="hidden sm:inline">Inventario</span>
+            </button>
 
             <button
               onClick={() => setProfileOpen(true)}
@@ -1436,6 +1459,12 @@ export function GarageApp() {
                     icon: BookOpen,
                   },
                   {
+                    id: "fuel" as const,
+                    label: "Consumos",
+                    count: vehicleFuelLogs.length,
+                    icon: Fuel,
+                  },
+                  {
                     id: "expenses" as const,
                     label: "Gastos",
                     count: 0,
@@ -1503,6 +1532,13 @@ export function GarageApp() {
                     setVehicleLogs(nextLogs);
                     setVehicleReminders(nextReminders);
                   }}
+                />
+              ) : activeTab === "fuel" ? (
+                <FuelConsumptionTab
+                  vehicle={activeVehicle}
+                  logs={vehicleFuelLogs}
+                  loading={moduleLoading}
+                  onLogsChanged={setVehicleFuelLogs}
                 />
               ) : activeTab === "expenses" ? (
                 <ExpensesDashboardTab
@@ -1946,6 +1982,11 @@ export function GarageApp() {
           setTasks([]);
           setSelectedVehicleId(null);
         }}
+      />
+
+      <GarageInventoryModal
+        open={inventoryOpen}
+        onClose={() => setInventoryOpen(false)}
       />
 
       <ShareVehicleModal

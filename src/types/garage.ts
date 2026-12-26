@@ -188,6 +188,74 @@ export interface VehicleCollaborator {
   created_at: string;
 }
 
+// ==================== FUEL & CONSUMPTION LOGS ====================
+export interface FuelLog {
+  id: string;
+  vehicle_id: string;
+  fill_date: string; // YYYY-MM-DD
+  trip_km: number; // Kilómetros parciales
+  odometer_km: number; // Kilometraje total opcional
+  liters: number;
+  price_per_liter: number;
+  total_cost: number;
+  fuel_type: string; // Diésel, Diésel+, Gasolina 95, Gasolina 98...
+  station: string;
+  full_tank: boolean;
+  notes: string;
+  created_at: string;
+}
+
+// ==================== GARAGE INVENTORY ====================
+export type InventoryCategory =
+  | "fluidos"
+  | "filtros"
+  | "frenos"
+  | "limpieza"
+  | "herramientas"
+  | "otros";
+
+export interface InventoryItem {
+  id: string;
+  name: string;
+  category: InventoryCategory;
+  quantity: number;
+  unit: string; // L, ml, uds, botes, kits
+  min_quantity: number;
+  location: string;
+  notes: string;
+  updated_at: string;
+}
+
+export const INVENTORY_CATEGORY_META: Record<
+  InventoryCategory,
+  { label: string; badge: string }
+> = {
+  fluidos: {
+    label: "Aceites y Fluidos",
+    badge: "bg-cyan-500/15 text-cyan-300 border-cyan-500/35",
+  },
+  filtros: {
+    label: "Filtros y Bujías",
+    badge: "bg-amber-500/15 text-amber-300 border-amber-500/35",
+  },
+  frenos: {
+    label: "Frenos / Transmisión",
+    badge: "bg-orange-500/15 text-orange-300 border-orange-500/35",
+  },
+  limpieza: {
+    label: "Limpieza / Detailing",
+    badge: "bg-purple-500/15 text-purple-300 border-purple-500/35",
+  },
+  herramientas: {
+    label: "Herramientas",
+    badge: "bg-emerald-500/15 text-emerald-300 border-emerald-500/35",
+  },
+  otros: {
+    label: "Tornillería / Otros",
+    badge: "bg-slate-500/15 text-slate-300 border-slate-500/35",
+  },
+};
+
 export const CATEGORY_META: Record<
   TaskCategory,
   { label: string; color: string; bg: string }
