@@ -817,13 +817,42 @@ export async function createVehicleForUser(
 export async function updateVehicleForUser(
   userId: string,
   vehicleId: string,
-  patch: Partial<Pick<Vehicle, "photo_url" | "mileage" | "notes" | "nickname" | "trim_engine">>
+  patch: Partial<
+    Pick<
+      Vehicle,
+      | "type"
+      | "make"
+      | "model"
+      | "year"
+      | "photo_url"
+      | "mileage"
+      | "notes"
+      | "nickname"
+      | "trim_engine"
+    >
+  >
 ): Promise<boolean> {
   if (getConnectionString()) {
     const pool = await ensurePostgresReady();
     const sets: string[] = [];
     const values: unknown[] = [];
     let idx = 1;
+    if (patch.type !== undefined) {
+      sets.push(`type = $${idx++}`);
+      values.push(patch.type === "motorcycle" ? "motorcycle" : "car");
+    }
+    if (patch.make !== undefined) {
+      sets.push(`make = $${idx++}`);
+      values.push(patch.make.trim());
+    }
+    if (patch.model !== undefined) {
+      sets.push(`model = $${idx++}`);
+      values.push(patch.model.trim());
+    }
+    if (patch.year !== undefined) {
+      sets.push(`year = $${idx++}`);
+      values.push(Number(patch.year) || new Date().getFullYear());
+    }
     if (patch.photo_url !== undefined) {
       sets.push(`photo_url = $${idx++}`);
       values.push(patch.photo_url);

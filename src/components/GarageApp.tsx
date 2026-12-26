@@ -58,6 +58,7 @@ import {
   VehicleSpecsRecord,
 } from "@/types/garage";
 import { AddVehicleModal } from "./AddVehicleModal";
+import { EditVehicleModal } from "./EditVehicleModal";
 import { AddTaskModal } from "./AddTaskModal";
 import { AiAssistantDrawer } from "./AiAssistantDrawer";
 import { AuthenticatedUser, LoginScreen } from "./LoginScreen";
@@ -120,6 +121,7 @@ export function GarageApp() {
 
   // Modals & Drawers
   const [addVehicleOpen, setAddVehicleOpen] = useState(false);
+  const [editingVehicle, setEditingVehicle] = useState<Vehicle | null>(null);
   const [addTaskOpen, setAddTaskOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<ChecklistItem | null>(null);
   const [aiOpen, setAiOpen] = useState(false);
@@ -219,6 +221,38 @@ export function GarageApp() {
     utter.lang = "es-ES";
     utter.rate = 1.02;
     window.speechSynthesis.speak(utter);
+  }
+
+  async function handleSaveVehicleEdit(
+    vehicleId: string,
+    patch: Partial<
+      Pick<
+        Vehicle,
+        | "type"
+        | "make"
+        | "model"
+        | "year"
+        | "trim_engine"
+        | "mileage"
+        | "nickname"
+        | "notes"
+        | "photo_url"
+      >
+    >
+  ) {
+    const nextVehicles = vehicles.map((v) =>
+      v.id === vehicleId ? { ...v, ...patch } : v
+    );
+    setVehicles(nextVehicles);
+    await saveOfflineSnapshot({ vehicles: nextVehicles });
+
+    if (isOnline && !vehicleId.startsWith("offline-")) {
+      await fetch(`/api/vehicles/${vehicleId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patch),
+      });
+    }
   }
 
   async function handleUpdateVehiclePhoto(
@@ -1086,17 +1120,30 @@ export function GarageApp() {
                             )}
                           </div>
 
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleDeleteVehicle(v);
-                            }}
-                            title="Eliminar vehículo"
-                            className="relative z-10 rounded-lg p-1.5 text-slate-500 transition hover:bg-red-500/20 hover:text-red-400"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                          <div className="relative z-10 flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setEditingVehicle(v);
+                              }}
+                              title="Editar datos del vehículo"
+                              className="rounded-lg p-1.5 text-slate-400 transition hover:bg-orange-500/20 hover:text-orange-300"
+                            >
+                              <Edit3 className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleDeleteVehicle(v);
+                              }}
+                              title="Eliminar vehículo"
+                              className="rounded-lg p-1.5 text-slate-500 transition hover:bg-red-500/20 hover:text-red-400"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
                         </div>
 
                         <div className="relative z-10">
@@ -1339,6 +1386,14 @@ export function GarageApp() {
                   >
                     <Plus className="h-4 w-4" />
                     Nueva tarea
+                  </button>
+                  <button
+                    onClick={() => setEditingVehicle(activeVehicle)}
+                    title="Editar datos del vehículo"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#2a3344] bg-[#11151d] px-3 py-2 text-xs font-medium text-slate-200 transition hover:border-orange-500/60 hover:text-white"
+                  >
+                    <Edit3 className="h-4 w-4 text-orange-400" />
+                    <span className="hidden sm:inline">Editar</span>
                   </button>
                   <button
                     onClick={() => setInvoiceOpen(true)}
@@ -1936,6 +1991,13 @@ export function GarageApp() {
         open={addVehicleOpen}
         onClose={() => setAddVehicleOpen(false)}
         onCreate={handleCreateVehicle}
+      />
+
+      <EditVehicleModal
+        open={Boolean(editingVehicle)}
+        vehicle={editingVehicle}
+        onClose={() => setEditingVehicle(null)}
+        onSave={handleSaveVehicleEdit}
       />
 
       {activeVehicle && (
