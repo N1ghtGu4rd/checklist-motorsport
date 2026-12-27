@@ -15,14 +15,17 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-html,
-body {
+html {
   background-color: var(--bg-base);
   color: #f4f6f9;
   font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
-  overscroll-behavior-y: none;
+}
+
+body {
+  background-color: var(--bg-base);
+  color: #f4f6f9;
+  overflow-x: clip;
 }
 
 /* Prevent iOS Safari auto-zoom on form focus */
