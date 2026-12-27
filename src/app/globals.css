@@ -18,13 +18,13 @@
 html {
   background-color: var(--bg-base);
   color: #f4f6f9;
-  font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
-  -webkit-font-smoothing: antialiased;
 }
 
 body {
   background-color: var(--bg-base);
   color: #f4f6f9;
+  font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
   overflow-x: clip;
 }
 
