@@ -74,6 +74,7 @@ import { InvoiceScannerModal } from "./InvoiceScannerModal";
 import { ExpensesDashboardTab } from "./ExpensesDashboardTab";
 import { FuelConsumptionTab } from "./FuelConsumptionTab";
 import { GarageInventoryModal } from "./GarageInventoryModal";
+import { RadialGauge } from "./RadialGauge";
 import { exportVehicleDossierPdf } from "@/lib/export-dossier";
 import { compressImageFile } from "@/lib/image-utils";
 import {
@@ -409,9 +410,11 @@ export function GarageApp() {
     const todo = tasks.filter((t) => t.status === "todo").length;
     const inProgress = tasks.filter((t) => t.status === "in_progress").length;
     const done = tasks.filter((t) => t.status === "done").length;
+    const total = tasks.length;
+    const progress = total > 0 ? Math.round((done / total) * 100) : 0;
     const cars = vehicles.filter((v) => v.type === "car").length;
     const motos = vehicles.filter((v) => v.type === "motorcycle").length;
-    return { todo, inProgress, done, cars, motos };
+    return { todo, inProgress, done, total, progress, cars, motos };
   }, [vehicles, tasks]);
 
   // Load Specs, Parts, Maintenance Book & Setups for the active vehicle (with offline localStorage cache)
@@ -810,9 +813,11 @@ export function GarageApp() {
 
   if (!authChecked) {
     return (
-      <div className="bg-telemetry-grid flex min-h-screen items-center justify-center bg-[#07080a] text-slate-400">
-        <Loader2 className="mr-2.5 h-5 w-5 animate-spin text-orange-500" />
-        <span className="text-sm">Cargando PitCheck Motorsport...</span>
+      <div className="bg-paddock-mesh flex min-h-[100dvh] items-center justify-center text-slate-400">
+        <Loader2 className="mr-2.5 h-5 w-5 animate-spin text-lime-400" />
+        <span className="font-mono text-xs uppercase tracking-widest">
+          Iniciando PitCheck OS...
+        </span>
       </div>
     );
   }
@@ -831,200 +836,350 @@ export function GarageApp() {
   }
 
   return (
-    <div className="bg-telemetry-grid flex min-h-screen flex-col bg-[#07080a] text-slate-100">
-      {/* Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-[#1d232f] bg-[#0a0c10]/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-4 py-3 sm:px-6">
-          <button
-            type="button"
-            onClick={() => setSelectedVehicleId(null)}
-            className="flex items-center gap-3 text-left transition hover:opacity-90"
-            title="Volver a Mi Garaje"
-          >
-            <PitCheckLogo className="h-10 w-10 shrink-0 drop-shadow-[0_4px_14px_rgba(255,90,31,0.22)]" />
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-base font-extrabold tracking-tight text-white">
-                  PitCheck <span className="text-orange-500">Motorsport</span>
-                </h1>
-                <span className="hidden rounded-md border border-cyan-500/30 bg-cyan-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-cyan-300 sm:inline-block">
-                  GARAGE OS
-                </span>
-              </div>
-              <p className="hidden text-[11px] text-slate-400 sm:block">
-                Box de{" "}
-                <span className="text-slate-200">{user.displayName}</span> (
-                <span className="font-mono">@{user.username}</span>)
-              </p>
-            </div>
-          </button>
+    <div className="bg-paddock-mesh flex min-h-[100dvh] text-slate-100">
+      {/* ==================== DESKTOP LEFT COMMAND RAIL ==================== */}
+      <aside className="sticky top-0 hidden h-screen w-[236px] shrink-0 flex-col border-r border-white/[0.07] bg-[#080a0d]/95 backdrop-blur-xl md:flex">
+        {/* Brand */}
+        <button
+          type="button"
+          onClick={() => setSelectedVehicleId(null)}
+          className="flex items-center gap-3 border-b border-white/[0.06] px-5 py-4 text-left transition hover:bg-white/[0.02]"
+        >
+          <PitCheckLogo className="h-9 w-9 shrink-0" />
+          <div className="min-w-0">
+            <h1 className="truncate text-sm font-black tracking-tight text-white">
+              PitCheck <span className="text-lime-400">OS</span>
+            </h1>
+            <p className="font-mono text-[9px] uppercase tracking-[0.2em] text-slate-500">
+              MOTORSPORT GARAGE
+            </p>
+          </div>
+        </button>
 
-          <div className="flex items-center gap-2">
-            {/* Offline / Sync Status Pill */}
-            {!isOnline ? (
+        {/* Primary Rail Nav */}
+        <div className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
+          <div className="space-y-1">
+            <p className="px-2.5 pb-1 font-mono text-[9px] font-bold uppercase tracking-[0.2em] text-slate-500">
+              Navegación
+            </p>
+            <button
+              type="button"
+              onClick={() => setSelectedVehicleId(null)}
+              className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition ${
+                !activeVehicle
+                  ? "bg-lime-400 text-black shadow shadow-lime-400/20"
+                  : "text-slate-300 hover:bg-white/[0.05] hover:text-white"
+              }`}
+            >
+              <Car className="h-4 w-4" />
+              <span>Mi Garaje</span>
               <span
-                title="Guardando cambios en local (IndexedDB). Se sincronizarán al recuperar cobertura."
-                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-amber-200"
+                className={`ml-auto rounded-md px-1.5 py-0.5 font-mono text-[10px] ${
+                  !activeVehicle ? "bg-black/15 text-black" : "bg-white/[0.06] text-slate-400"
+                }`}
               >
-                <WifiOff className="h-3.5 w-3.5 text-amber-400" />
-                <span className="hidden sm:inline">Sin cobertura</span>
-                {pendingSyncCount > 0 && (
-                  <span className="rounded bg-amber-500/30 px-1 font-mono text-[10px]">
-                    {pendingSyncCount}
-                  </span>
-                )}
+                {vehicles.length}
               </span>
-            ) : isSyncing ? (
-              <span className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-cyan-200">
-                <RefreshCw className="h-3.5 w-3.5 animate-spin text-cyan-400" />
-                <span className="hidden sm:inline">Sincronizando...</span>
-              </span>
-            ) : pendingSyncCount > 0 ? (
-              <button
-                onClick={syncPendingAndRefresh}
-                title="Sincronizar cambios locales pendientes"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-500/25"
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-                <span>Sincronizar ({pendingSyncCount})</span>
-              </button>
-            ) : (
-              <span
-                title="Conectado y sincronizado (modo offline PWA listo)"
-                className="hidden items-center gap-1.5 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] font-medium text-emerald-300 md:inline-flex"
-              >
-                <Wifi className="h-3.5 w-3.5 text-emerald-400" />
-                <span>En línea</span>
-              </span>
-            )}
+            </button>
 
             <button
+              type="button"
               onClick={() => setInventoryOpen(true)}
-              title="Inventario de consumibles y herramientas del garaje"
-              className="hidden items-center gap-1.5 rounded-xl border border-[#222936] bg-[#11151d] px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-cyan-500/50 hover:text-white md:inline-flex"
+              className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold text-slate-300 transition hover:bg-white/[0.05] hover:text-white"
             >
-              <Boxes className="h-3.5 w-3.5 text-cyan-400" />
+              <Boxes className="h-4 w-4 text-cyan-400" />
               <span>Inventario</span>
             </button>
 
             <button
-              onClick={() => setProfileOpen(true)}
-              title="Gestionar mi perfil"
-              className="hidden items-center gap-1.5 rounded-xl border border-[#222936] bg-[#11151d] px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-slate-500 hover:text-white md:inline-flex"
+              type="button"
+              onClick={() => setAddVehicleOpen(true)}
+              className="flex w-full items-center gap-2.5 rounded-xl border border-dashed border-white/15 px-3 py-2 text-xs font-semibold text-lime-300 transition hover:border-lime-400/60 hover:bg-lime-400/10"
             >
-              <User className="h-3.5 w-3.5 text-cyan-400" />
-              <span>Mi perfil</span>
+              <Plus className="h-4 w-4" />
+              <span>Nuevo vehículo</span>
+            </button>
+          </div>
+
+          {/* Quick Vehicle Jump List */}
+          {vehicles.length > 0 && (
+            <div className="space-y-1">
+              <p className="px-2.5 pb-1 font-mono text-[9px] font-bold uppercase tracking-[0.2em] text-slate-500">
+                Boxes activos
+              </p>
+              {vehicles.map((v) => {
+                const isSel = activeVehicle?.id === v.id;
+                const prog = getVehicleProgress(v.id);
+                return (
+                  <button
+                    key={v.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveTab("checklist");
+                      setSelectedVehicleId(v.id);
+                    }}
+                    className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition ${
+                      isSel
+                        ? "bg-white/[0.08] text-white ring-1 ring-lime-400/40"
+                        : "text-slate-400 hover:bg-white/[0.04] hover:text-slate-200"
+                    }`}
+                  >
+                    <span
+                      className={`h-2 w-2 shrink-0 rounded-full ${
+                        isSel
+                          ? "bg-lime-400"
+                          : v.type === "motorcycle"
+                            ? "bg-cyan-400/60"
+                            : "bg-slate-600"
+                      }`}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-xs font-semibold">
+                        {v.make} {v.model}
+                      </p>
+                      <p className="font-mono text-[10px] text-slate-500">
+                        {prog.pct}% · {v.year}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Bottom Status & User Dock */}
+        <div className="space-y-2 border-t border-white/[0.06] p-3">
+          {/* Connection status */}
+          {!isOnline ? (
+            <div className="flex items-center justify-between rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-1.5 text-[11px] font-semibold text-amber-200">
+              <span className="inline-flex items-center gap-1.5">
+                <WifiOff className="h-3.5 w-3.5 text-amber-400" />
+                Sin cobertura
+              </span>
+              {pendingSyncCount > 0 && (
+                <span className="font-mono text-[10px]">{pendingSyncCount}</span>
+              )}
+            </div>
+          ) : isSyncing ? (
+            <div className="flex items-center gap-1.5 rounded-xl border border-cyan-500/35 bg-cyan-500/10 px-3 py-1.5 text-[11px] font-semibold text-cyan-200">
+              <RefreshCw className="h-3.5 w-3.5 animate-spin text-cyan-400" />
+              Sincronizando...
+            </div>
+          ) : pendingSyncCount > 0 ? (
+            <button
+              onClick={syncPendingAndRefresh}
+              className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-cyan-500/40 bg-cyan-500/15 px-3 py-1.5 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-500/25"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Sincronizar ({pendingSyncCount})
+            </button>
+          ) : (
+            <div className="flex items-center gap-1.5 px-2 text-[11px] text-emerald-400">
+              <span className="h-2 w-2 rounded-full bg-emerald-400" />
+              <span>En línea · Offline listo</span>
+            </div>
+          )}
+
+          {/* User Profile & Admin Row */}
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={() => setProfileOpen(true)}
+              className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-white/[0.07] bg-white/[0.03] px-2.5 py-2 text-left transition hover:border-white/20"
+            >
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-lime-400/15 font-mono text-xs font-bold uppercase text-lime-300">
+                {user.displayName.slice(0, 1)}
+              </div>
+              <div className="min-w-0">
+                <p className="truncate text-xs font-semibold text-white">
+                  {user.displayName}
+                </p>
+                <p className="truncate font-mono text-[10px] text-slate-500">
+                  @{user.username}
+                </p>
+              </div>
             </button>
 
             {user.role === "admin" && (
               <button
                 onClick={() => setAdminOpen(true)}
-                className="hidden items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-300 transition hover:bg-amber-500/20 md:inline-flex"
+                title="Panel Admin"
+                className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-2 text-amber-300 hover:bg-amber-500/20"
               >
-                <Shield className="h-3.5 w-3.5" />
-                <span>Admin</span>
+                <Shield className="h-4 w-4" />
               </button>
             )}
 
             <button
-              onClick={() => setAddVehicleOpen(true)}
-              className="hidden items-center gap-1.5 rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow shadow-orange-600/20 transition hover:brightness-110 md:inline-flex"
-            >
-              <Plus className="h-4 w-4" />
-              <span>Añadir vehículo</span>
-            </button>
-
-            <button
               onClick={handleLogout}
               title="Cerrar sesión"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#222936] bg-[#11151d] px-2.5 py-1.5 text-xs text-slate-300 transition hover:border-slate-600 hover:text-white"
+              className="rounded-xl border border-white/[0.07] bg-white/[0.03] p-2 text-slate-400 hover:text-white"
             >
-              <LogOut className="h-3.5 w-3.5" />
-              <span className="hidden md:inline">Salir</span>
+              <LogOut className="h-4 w-4" />
             </button>
           </div>
         </div>
-      </header>
+      </aside>
 
-      {/* Main Content: Either GARAGE SHOWROOM (Home) or FULL-WIDTH VEHICLE WORKSPACE */}
-      <div className="mx-auto w-full max-w-7xl flex-1 px-3.5 pb-24 pt-4 sm:px-6 sm:py-6 md:pb-8">
+      {/* ==================== MAIN CANVAS COLUMN ==================== */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Mobile-only Glass Header */}
+        <header className="sticky top-0 z-30 border-b border-white/[0.07] bg-[#080a0d]/90 backdrop-blur-lg md:hidden">
+          <div className="flex items-center justify-between gap-2 px-4 py-2.5">
+            <button
+              type="button"
+              onClick={() => setSelectedVehicleId(null)}
+              className="flex items-center gap-2.5 text-left"
+            >
+              <PitCheckLogo className="h-8 w-8 shrink-0" />
+              <div>
+                <h1 className="text-sm font-black tracking-tight text-white">
+                  PitCheck <span className="text-lime-400">OS</span>
+                </h1>
+                <p className="font-mono text-[9px] uppercase tracking-widest text-slate-400">
+                  {activeVehicle ? `${activeVehicle.make} ${activeVehicle.model}` : "Mi Garaje"}
+                </p>
+              </div>
+            </button>
+
+            <div className="flex items-center gap-1.5">
+              {!isOnline ? (
+                <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-[10px] font-bold text-amber-200">
+                  <WifiOff className="h-3 w-3 text-amber-400" />
+                  {pendingSyncCount > 0 ? pendingSyncCount : "Offline"}
+                </span>
+              ) : isSyncing ? (
+                <span className="inline-flex items-center gap-1 rounded-full border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-1 text-[10px] font-bold text-cyan-200">
+                  <RefreshCw className="h-3 w-3 animate-spin" />
+                </span>
+              ) : pendingSyncCount > 0 ? (
+                <button
+                  onClick={syncPendingAndRefresh}
+                  className="inline-flex items-center gap-1 rounded-full border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-1 text-[10px] font-bold text-cyan-200"
+                >
+                  <RefreshCw className="h-3 w-3" />
+                  {pendingSyncCount}
+                </button>
+              ) : (
+                <span className="inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" />
+              )}
+
+              <button
+                onClick={handleLogout}
+                title="Cerrar sesión"
+                className="rounded-xl border border-white/10 bg-white/[0.04] p-2 text-slate-300"
+              >
+                <LogOut className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        </header>
+
+        {/* Main Content Container */}
+        <div className="mx-auto w-full max-w-6xl flex-1 px-3.5 pb-28 pt-4 sm:px-6 sm:py-7 md:pb-10">
         {!activeVehicle ? (
-          /* ==================== GARAGE SHOWROOM HOME ==================== */
+          /* ==================== BENTO PADDOCK SHOWROOM ==================== */
           <div className="space-y-6">
-            {/* Showroom Hero & Fleet Telemetry */}
-            <section className="relative overflow-hidden rounded-3xl border border-[#222936] bg-gradient-to-br from-[#12161f] via-[#0d1016] to-[#080a0d] p-6 sm:p-8">
-              <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
+            {/* Asymmetric 12-Col Bento Telemetry Hero */}
+            <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+              {/* Left 7 Cols: Paddock Command Banner */}
+              <div className="glass-panel relative flex flex-col justify-between overflow-hidden rounded-3xl p-6 sm:p-7 lg:col-span-7">
                 <div>
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-orange-500/30 bg-orange-500/10 px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-orange-400">
-                    MI GARAJE PRIVADO
-                  </span>
-                  <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
-                    Bienvenido al Box,{" "}
-                    <span className="bg-gradient-to-r from-orange-400 to-amber-300 bg-clip-text text-transparent">
-                      {user.displayName}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-lime-400/35 bg-lime-400/10 px-3 py-0.5 font-mono text-[10px] font-bold uppercase tracking-[0.22em] text-lime-300">
+                      PADDOCK PRIVADO
                     </span>
+                    <span className="font-mono text-[11px] text-slate-500">
+                      @{user.username}
+                    </span>
+                  </div>
+                  <h2 className="mt-3 text-2xl font-black tracking-tight text-white sm:text-4xl">
+                    Hola,{" "}
+                    <span className="text-lime-400">{user.displayName}</span>
                   </h2>
-                  <p className="mt-2 max-w-xl text-sm text-slate-400">
-                    Selecciona un coche o una moto para abrir su checklist,
-                    ficha técnica verificada, recambios, libro de revisiones y
-                    setups.
+                  <p className="mt-2 max-w-md text-xs leading-relaxed text-slate-400 sm:text-sm">
+                    Elige un vehículo de tu garaje para abrir su checklist,
+                    ficha técnica verificada, consumos, recambios y setups.
                   </p>
                 </div>
 
-                {/* Fleet KPIs */}
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                  <div className="rounded-2xl border border-[#202733] bg-[#090b0f]/90 px-4 py-3">
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                      Vehículos
+                <div className="mt-6 flex flex-wrap items-center gap-2.5">
+                  <button
+                    onClick={() => setAddVehicleOpen(true)}
+                    className="inline-flex items-center gap-2 rounded-2xl bg-lime-400 px-4 py-2.5 text-xs font-extrabold text-black shadow-lg shadow-lime-400/20 transition hover:bg-lime-300 sm:text-sm"
+                  >
+                    <Plus className="h-4 w-4" />
+                    Añadir vehículo
+                  </button>
+                  <button
+                    onClick={() => setInventoryOpen(true)}
+                    className="inline-flex items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-2.5 text-xs font-semibold text-slate-200 transition hover:border-cyan-400/50 hover:text-white sm:text-sm"
+                  >
+                    <Boxes className="h-4 w-4 text-cyan-400" />
+                    Inventario del Garaje
+                  </button>
+                </div>
+              </div>
+
+              {/* Right 5 Cols: Radial Fleet Gauge + Micro Telemetry */}
+              <div className="glass-panel flex flex-col justify-between gap-4 rounded-3xl p-5 sm:p-6 lg:col-span-5">
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <p className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">
+                      Estado de la flota
                     </p>
-                    <p className="mt-1 font-mono text-2xl font-bold text-white">
-                      {vehicles.length}
+                    <p className="mt-1 text-xl font-black text-white">
+                      {vehicles.length}{" "}
+                      <span className="text-sm font-medium text-slate-400">
+                        vehículo{vehicles.length === 1 ? "" : "s"}
+                      </span>
                     </p>
-                    <p className="text-[10px] text-slate-500">
+                    <p className="mt-0.5 font-mono text-[11px] text-slate-500">
                       {fleetStats.cars} coches · {fleetStats.motos} motos
                     </p>
                   </div>
-                  <div className="rounded-2xl border border-[#202733] bg-[#090b0f]/90 px-4 py-3">
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                      Por hacer
-                    </p>
-                    <p className="mt-1 font-mono text-2xl font-bold text-slate-200">
+                  <RadialGauge
+                    percent={fleetStats.progress}
+                    size={88}
+                    strokeWidth={8}
+                    label="FLOTA"
+                    accent="lime"
+                  />
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 border-t border-white/[0.07] pt-4 text-center">
+                  <div className="rounded-2xl bg-black/40 py-2.5">
+                    <p className="font-mono text-lg font-black text-slate-200">
                       {fleetStats.todo}
                     </p>
-                    <p className="text-[10px] text-slate-500">Pendientes</p>
+                    <p className="text-[10px] text-slate-500">Por hacer</p>
                   </div>
-                  <div className="rounded-2xl border border-[#202733] bg-[#090b0f]/90 px-4 py-3">
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                      En progreso
-                    </p>
-                    <p className="mt-1 font-mono text-2xl font-bold text-orange-400">
+                  <div className="rounded-2xl bg-black/40 py-2.5">
+                    <p className="font-mono text-lg font-black text-amber-400">
                       {fleetStats.inProgress}
                     </p>
-                    <p className="text-[10px] text-slate-500">En marcha</p>
+                    <p className="text-[10px] text-slate-500">En curso</p>
                   </div>
-                  <div className="rounded-2xl border border-[#202733] bg-[#090b0f]/90 px-4 py-3">
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                      Completadas
-                    </p>
-                    <p className="mt-1 font-mono text-2xl font-bold text-emerald-400">
+                  <div className="rounded-2xl bg-black/40 py-2.5">
+                    <p className="font-mono text-lg font-black text-lime-400">
                       {fleetStats.done}
                     </p>
-                    <p className="text-[10px] text-slate-500">Finalizadas</p>
+                    <p className="text-[10px] text-slate-500">Hechas</p>
                   </div>
                 </div>
               </div>
             </section>
 
-            {/* Filter Bar */}
+            {/* Filter Pills */}
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-1.5 rounded-2xl border border-[#202733] bg-[#0e1116] p-1">
+              <div className="inline-flex items-center gap-1 rounded-2xl border border-white/[0.08] bg-[#0c0f13] p-1">
                 {(["all", "car", "motorcycle"] as const).map((t) => (
                   <button
                     key={t}
                     onClick={() => setVehicleTypeFilter(t)}
-                    className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition ${
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
                       vehicleTypeFilter === t
-                        ? "bg-orange-500 text-white shadow"
+                        ? "bg-lime-400 text-black shadow"
                         : "text-slate-400 hover:text-white"
                     }`}
                   >
@@ -1040,24 +1195,16 @@ export function GarageApp() {
                   </button>
                 ))}
               </div>
-
-              <button
-                onClick={() => setAddVehicleOpen(true)}
-                className="inline-flex items-center gap-2 rounded-xl border border-orange-500/40 bg-orange-500/10 px-4 py-2 text-xs font-semibold text-orange-300 transition hover:bg-orange-500/20"
-              >
-                <Plus className="h-4 w-4" />
-                Nuevo vehículo en el box
-              </button>
             </div>
 
-            {/* Garage Bays Grid */}
+            {/* Widescreen Paddock Showcase Cards */}
             {loading ? (
-              <div className="flex items-center justify-center rounded-3xl border border-[#1f2633] bg-[#0e1116] py-20 text-sm text-slate-400">
-                <Loader2 className="mr-2.5 h-5 w-5 animate-spin text-orange-500" />
-                Abriendo las puertas del garaje...
+              <div className="glass-panel flex items-center justify-center rounded-3xl py-20 text-sm text-slate-400">
+                <Loader2 className="mr-2.5 h-5 w-5 animate-spin text-lime-400" />
+                Abriendo el paddock...
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+              <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
                 {filteredVehicles.map((v, idx) => {
                   const prog = getVehicleProgress(v.id);
                   const isMoto = v.type === "motorcycle";
@@ -1068,16 +1215,16 @@ export function GarageApp() {
                         setActiveTab("checklist");
                         setSelectedVehicleId(v.id);
                       }}
-                      className="group relative flex cursor-pointer flex-col overflow-hidden rounded-3xl border border-[#222936] bg-[#0e1116] transition duration-200 hover:-translate-y-1 hover:border-orange-500/60 hover:shadow-2xl hover:shadow-orange-500/10"
+                      className="glass-panel group relative flex cursor-pointer flex-col overflow-hidden rounded-3xl transition duration-200 hover:-translate-y-1 hover:border-lime-400/50 hover:shadow-2xl hover:shadow-lime-400/10"
                     >
-                      {/* Pit Bay Visual Header */}
+                      {/* Widescreen Visual Banner */}
                       <div
-                        className={`relative overflow-hidden border-b border-[#1d2430] px-5 pb-4 pt-5 ${
+                        className={`relative flex min-h-[180px] flex-col justify-between overflow-hidden p-5 ${
                           v.photo_url
-                            ? "min-h-[168px] flex flex-col justify-between"
+                            ? ""
                             : isMoto
-                              ? "bg-gradient-to-br from-cyan-500/15 via-[#121822] to-[#0e1116]"
-                              : "bg-gradient-to-br from-orange-500/15 via-[#171314] to-[#0e1116]"
+                              ? "bg-gradient-to-br from-cyan-500/20 via-[#0e151d] to-[#090b0e]"
+                              : "bg-gradient-to-br from-lime-400/15 via-[#111510] to-[#090b0e]"
                         }`}
                       >
                         {v.photo_url ? (
@@ -1086,27 +1233,28 @@ export function GarageApp() {
                             <img
                               src={v.photo_url}
                               alt={`${v.make} ${v.model}`}
-                              className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-55 transition duration-500 group-hover:scale-105"
+                              className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-65 transition duration-500 group-hover:scale-105"
                             />
-                            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0e1116] via-[#0e1116]/65 to-[#0e1116]/30" />
+                            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0b0e12] via-[#0b0e12]/50 to-black/30" />
                           </>
                         ) : (
-                          <div className="pointer-events-none absolute -bottom-3 -right-3 opacity-[0.07] transition duration-300 group-hover:scale-110 group-hover:opacity-[0.13]">
+                          <div className="pointer-events-none absolute -bottom-4 -right-4 opacity-[0.08] transition duration-300 group-hover:scale-110">
                             {isMoto ? (
-                              <Bike className="h-28 w-28 text-cyan-300" />
+                              <Bike className="h-36 w-36 text-cyan-300" />
                             ) : (
-                              <Car className="h-28 w-28 text-orange-400" />
+                              <Car className="h-36 w-36 text-lime-300" />
                             )}
                           </div>
                         )}
 
+                        {/* Top Floating Glass Badges */}
                         <div className="relative z-10 flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <span
-                              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider ${
+                              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider backdrop-blur-md ${
                                 isMoto
-                                  ? "border-cyan-500/40 bg-cyan-500/15 text-cyan-300"
-                                  : "border-orange-500/40 bg-orange-500/15 text-orange-300"
+                                  ? "border-cyan-400/40 bg-cyan-500/20 text-cyan-200"
+                                  : "border-lime-400/40 bg-lime-400/20 text-lime-200"
                               }`}
                             >
                               {isMoto ? (
@@ -1119,25 +1267,25 @@ export function GarageApp() {
                                 </>
                               )}
                             </span>
-                            <span className="font-mono text-[10px] text-slate-500">
-                              BOX #{String(idx + 1).padStart(2, "0")}
+                            <span className="rounded-full border border-white/15 bg-black/50 px-2.5 py-0.5 font-mono text-[10px] text-slate-200 backdrop-blur-md">
+                              BOX {String(idx + 1).padStart(2, "0")}
                             </span>
                             {v.is_shared && (
-                              <span className="rounded-md bg-sky-500/20 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-sky-300">
+                              <span className="rounded-full bg-sky-500/30 px-2 py-0.5 text-[9px] font-bold uppercase text-sky-200 backdrop-blur-md">
                                 Compartido
                               </span>
                             )}
                           </div>
 
-                          <div className="relative z-10 flex items-center gap-1">
+                          <div className="flex items-center gap-1">
                             <button
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
                                 setEditingVehicle(v);
                               }}
-                              title="Editar datos del vehículo"
-                              className="rounded-lg p-1.5 text-slate-400 transition hover:bg-orange-500/20 hover:text-orange-300"
+                              title="Editar vehículo"
+                              className="rounded-xl border border-white/10 bg-black/55 p-1.5 text-slate-200 backdrop-blur-md transition hover:border-lime-400/50 hover:text-lime-300"
                             >
                               <Edit3 className="h-3.5 w-3.5" />
                             </button>
@@ -1148,103 +1296,79 @@ export function GarageApp() {
                                 handleDeleteVehicle(v);
                               }}
                               title="Eliminar vehículo"
-                              className="rounded-lg p-1.5 text-slate-500 transition hover:bg-red-500/20 hover:text-red-400"
+                              className="rounded-xl border border-white/10 bg-black/55 p-1.5 text-slate-300 backdrop-blur-md transition hover:border-red-500/50 hover:text-red-400"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
                           </div>
                         </div>
 
-                        <div className="relative z-10">
-                        <h3 className="mt-4 text-xl font-extrabold tracking-tight text-white drop-shadow">
-                          {v.make} {v.model}
-                        </h3>
-                        <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-300">
-                          <span className="font-mono text-slate-200">
-                            {v.year}
+                        {/* Bottom Overlaid Vehicle Title */}
+                        <div className="relative z-10 mt-8 flex items-end justify-between gap-3">
+                          <div className="min-w-0">
+                            <h3 className="truncate text-2xl font-black tracking-tight text-white drop-shadow">
+                              {v.make} {v.model}
+                            </h3>
+                            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-200">
+                              <span className="font-mono font-semibold">
+                                {v.year}
+                              </span>
+                              {v.trim_engine && (
+                                <>
+                                  <span className="text-slate-500">·</span>
+                                  <span className="truncate">{v.trim_engine}</span>
+                                </>
+                              )}
+                              <span className="text-slate-500">·</span>
+                              <span className="inline-flex items-center gap-1 font-mono">
+                                <Gauge className="h-3.5 w-3.5 text-lime-400" />
+                                {v.mileage.toLocaleString("es-ES")} km
+                              </span>
+                            </div>
+                          </div>
+
+                          <span className="shrink-0 rounded-2xl border border-white/15 bg-black/60 px-3 py-1.5 font-mono text-sm font-black text-lime-400 backdrop-blur-md">
+                            {prog.pct}%
                           </span>
-                          {v.trim_engine && (
-                            <>
-                              <span>·</span>
-                              <span className="truncate">{v.trim_engine}</span>
-                            </>
-                          )}
-                          <span>·</span>
-                          <span className="inline-flex items-center gap-1 font-mono text-slate-200">
-                            <Gauge className="h-3 w-3 text-orange-400" />
-                            {v.mileage.toLocaleString("es-ES")} km
-                          </span>
-                        </div>
                         </div>
                       </div>
 
-                      {/* Card Body */}
-                      <div className="flex flex-1 flex-col justify-between p-5">
-                        {v.notes ? (
-                          <p className="line-clamp-2 text-xs leading-relaxed text-slate-400">
+                      {/* Card Telemetry Footer */}
+                      <div className="flex flex-1 flex-col justify-between gap-4 border-t border-white/[0.06] bg-[#0b0e12]/90 p-4 sm:p-5">
+                        {v.notes && (
+                          <p className="line-clamp-2 text-xs text-slate-400">
                             {v.notes}
-                          </p>
-                        ) : (
-                          <p className="text-xs italic text-slate-600">
-                            Sin notas de proyecto todavía.
                           </p>
                         )}
 
-                        <div className="mt-5 space-y-3">
-                          {/* Mini status pills */}
-                          <div className="grid grid-cols-3 gap-2 text-center">
-                            <div className="rounded-xl border border-[#1d2430] bg-[#090b0f] py-2">
-                              <p className="font-mono text-sm font-bold text-slate-200">
-                                {prog.todo}
-                              </p>
-                              <p className="text-[10px] text-slate-500">
-                                Por hacer
-                              </p>
-                            </div>
-                            <div className="rounded-xl border border-[#1d2430] bg-[#090b0f] py-2">
-                              <p className="font-mono text-sm font-bold text-orange-400">
-                                {prog.inProgress}
-                              </p>
-                              <p className="text-[10px] text-slate-500">
-                                En curso
-                              </p>
-                            </div>
-                            <div className="rounded-xl border border-[#1d2430] bg-[#090b0f] py-2">
-                              <p className="font-mono text-sm font-bold text-emerald-400">
-                                {prog.done}
-                              </p>
-                              <p className="text-[10px] text-slate-500">
-                                Hechas
-                              </p>
-                            </div>
+                        <div className="space-y-3">
+                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
+                            <div
+                              className={`h-full rounded-full transition-all duration-300 ${
+                                isMoto
+                                  ? "bg-gradient-to-r from-cyan-400 to-emerald-400"
+                                  : "bg-gradient-to-r from-lime-400 to-emerald-400"
+                              }`}
+                              style={{ width: `${prog.pct}%` }}
+                            />
                           </div>
 
-                          {/* Progress bar */}
-                          <div>
-                            <div className="mb-1.5 flex items-center justify-between text-[11px]">
-                              <span className="text-slate-400">
-                                Progreso del proyecto
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <div className="flex items-center gap-3 font-mono text-[11px]">
+                              <span className="text-slate-300">
+                                <strong>{prog.todo}</strong> pend.
                               </span>
-                              <span className="font-mono font-bold text-white">
-                                {prog.pct}%
+                              <span className="text-amber-400">
+                                <strong>{prog.inProgress}</strong> curso
+                              </span>
+                              <span className="text-lime-400">
+                                <strong>{prog.done}</strong> hechas
                               </span>
                             </div>
-                            <div className="h-2 w-full overflow-hidden rounded-full bg-[#080a0d]">
-                              <div
-                                className={`h-full rounded-full transition-all duration-300 ${
-                                  isMoto
-                                    ? "bg-gradient-to-r from-cyan-500 to-emerald-400"
-                                    : "bg-gradient-to-r from-orange-500 to-emerald-400"
-                                }`}
-                                style={{ width: `${prog.pct}%` }}
-                              />
-                            </div>
-                          </div>
-
-                          {/* Open CTA */}
-                          <div className="flex items-center justify-between border-t border-[#1d2430] pt-3 text-xs font-semibold text-orange-400 group-hover:text-orange-300">
-                            <span>Abrir proyecto completo</span>
-                            <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                            <span className="inline-flex items-center gap-1 font-bold text-lime-400 group-hover:text-lime-300">
+                              Entrar al Box
+                              <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                            </span>
                           </div>
                         </div>
                       </div>
@@ -1252,52 +1376,56 @@ export function GarageApp() {
                   );
                 })}
 
-                {/* Add New Bay Card */}
+                {/* Add New Box Card */}
                 <button
                   type="button"
                   onClick={() => setAddVehicleOpen(true)}
-                  className="flex min-h-[290px] flex-col items-center justify-center rounded-3xl border-2 border-dashed border-[#232b38] bg-[#0b0e13]/60 p-6 text-center transition hover:border-orange-500/60 hover:bg-[#11151e]"
+                  className="flex min-h-[260px] flex-col items-center justify-center rounded-3xl border-2 border-dashed border-white/10 bg-white/[0.015] p-6 text-center transition hover:border-lime-400/50 hover:bg-lime-400/[0.04]"
                 >
-                  <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-orange-500/15 text-orange-400">
+                  <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-lime-400/15 text-lime-400">
                     <Plus className="h-6 w-6" />
                   </div>
-                  <p className="text-sm font-semibold text-white">
-                    Añadir coche o moto
+                  <p className="text-sm font-bold text-white">
+                    Abrir nuevo Box
                   </p>
                   <p className="mt-1 max-w-[220px] text-xs text-slate-500">
-                    Abre un nuevo box con catálogo global de marcas y modelos
+                    Añade otro coche o moto con catálogo global de marcas y modelos
                   </p>
                 </button>
               </div>
             )}
           </div>
         ) : (
-          /* ==================== FULL-WIDTH VEHICLE WORKSPACE ==================== */
+          /* ==================== CINEMATIC VEHICLE WORKSPACE ==================== */
           <main className="space-y-5">
-            {/* Back to Garage + Workshop Mode + Quick Switcher Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            {/* Top Context Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setSelectedVehicleId(null)}
-                  className="inline-flex items-center gap-2 rounded-xl border border-[#222936] bg-[#0e1116] px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:border-orange-500/50 hover:text-white"
+                  className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-[#0d1014] px-3.5 py-2 text-xs font-bold text-slate-200 transition hover:border-lime-400/50 hover:text-white"
                 >
-                  <ArrowLeft className="h-4 w-4 text-orange-400" />
-                  Volver a Mi Garaje
+                  <ArrowLeft className="h-4 w-4 text-lime-400" />
+                  Mi Garaje
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setWorkshopMode((prev) => !prev)}
                   title="Mantiene la pantalla encendida (Wake Lock), agranda botones para manos sucias y activa lectura por voz"
-                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
                     workshopMode
-                      ? "border-amber-400/60 bg-amber-500/20 text-amber-200 shadow shadow-amber-500/20"
-                      : "border-[#222936] bg-[#0e1116] text-slate-300 hover:border-amber-500/50 hover:text-white"
+                      ? "border-lime-400/60 bg-lime-400/20 text-lime-200"
+                      : "border-white/10 bg-[#0d1014] text-slate-300 hover:border-lime-400/40 hover:text-white"
                   }`}
                 >
-                  <Sun className={`h-4 w-4 ${workshopMode ? "text-amber-300" : "text-slate-400"}`} />
-                  <span>{workshopMode ? "Modo Taller ACTIVO" : "Modo Taller"}</span>
+                  <Sun
+                    className={`h-4 w-4 ${
+                      workshopMode ? "text-lime-300" : "text-slate-400"
+                    }`}
+                  />
+                  <span>{workshopMode ? "Modo Taller ON" : "Modo Taller"}</span>
                 </button>
               </div>
 
@@ -1308,7 +1436,7 @@ export function GarageApp() {
                     setActiveTab("checklist");
                     setSelectedVehicleId(e.target.value);
                   }}
-                  className="rounded-xl border border-[#222936] bg-[#0e1116] px-3 py-2 text-xs font-medium text-slate-200 focus:border-orange-500 focus:outline-none"
+                  className="rounded-xl border border-white/10 bg-[#0d1014] px-3 py-2 text-xs font-semibold text-slate-200 focus:border-lime-400 focus:outline-none md:hidden"
                 >
                   {vehicles.map((v) => (
                     <option key={v.id} value={v.id}>
@@ -1320,69 +1448,79 @@ export function GarageApp() {
               )}
             </div>
 
-            {/* Vehicle Telemetry Header Card */}
-            <section className="relative overflow-hidden rounded-3xl border border-[#222936] bg-gradient-to-br from-[#141821] via-[#0e1116] to-[#090b0f] p-5 sm:p-6">
+            {/* Cinematic Vehicle Hero Card with Radial Gauge */}
+            <section className="glass-panel relative overflow-hidden rounded-3xl p-5 sm:p-6">
               {activeVehicle.photo_url && (
                 <>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={activeVehicle.photo_url}
                     alt={`${activeVehicle.make} ${activeVehicle.model}`}
-                    className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-20"
+                    className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-25"
                   />
-                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0e1116] via-[#0e1116]/85 to-[#0e1116]/55" />
+                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#090b0e] via-[#090b0e]/85 to-[#090b0e]/55" />
                 </>
               )}
-              <div className="relative z-10 flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider ${
-                        activeVehicle.type === "motorcycle"
-                          ? "border-cyan-500/40 bg-cyan-500/15 text-cyan-300"
-                          : "border-orange-500/40 bg-orange-500/15 text-orange-300"
-                      }`}
-                    >
-                      {activeVehicle.type === "motorcycle" ? (
-                        <>
-                          <Bike className="h-3.5 w-3.5" /> Moto
-                        </>
-                      ) : (
-                        <>
-                          <Car className="h-3.5 w-3.5" /> Coche
-                        </>
-                      )}
-                    </span>
-                    <span className="font-mono text-xs text-slate-400">
-                      {activeVehicle.year}
-                    </span>
-                    {activeVehicle.trim_engine && (
-                      <span className="rounded-md bg-[#1a202c] px-2 py-0.5 text-xs text-slate-300">
-                        {activeVehicle.trim_engine}
-                      </span>
-                    )}
-                    <span className="inline-flex items-center gap-1 font-mono text-xs text-slate-300">
-                      <Gauge className="h-3.5 w-3.5 text-orange-400" />
-                      {activeVehicle.mileage.toLocaleString("es-ES")} km
-                    </span>
-                  </div>
 
-                  <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
-                    {activeVehicle.make} {activeVehicle.model}
-                  </h2>
-                  {activeVehicle.notes && (
-                    <p className="mt-1 text-sm text-slate-400">
-                      {activeVehicle.notes}
-                    </p>
-                  )}
+              <div className="relative z-10 flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
+                <div className="flex items-center gap-4 sm:gap-5">
+                  <RadialGauge
+                    percent={stats.progress}
+                    size={86}
+                    strokeWidth={8}
+                    label="BOX"
+                    accent={activeVehicle.type === "motorcycle" ? "cyan" : "lime"}
+                  />
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider ${
+                          activeVehicle.type === "motorcycle"
+                            ? "border-cyan-400/40 bg-cyan-500/15 text-cyan-300"
+                            : "border-lime-400/40 bg-lime-400/15 text-lime-300"
+                        }`}
+                      >
+                        {activeVehicle.type === "motorcycle" ? (
+                          <>
+                            <Bike className="h-3 w-3" /> Moto
+                          </>
+                        ) : (
+                          <>
+                            <Car className="h-3 w-3" /> Coche
+                          </>
+                        )}
+                      </span>
+                      <span className="font-mono text-xs text-slate-300">
+                        {activeVehicle.year}
+                      </span>
+                      {activeVehicle.trim_engine && (
+                        <span className="rounded-md bg-white/[0.08] px-2 py-0.5 text-xs text-slate-200">
+                          {activeVehicle.trim_engine}
+                        </span>
+                      )}
+                      <span className="inline-flex items-center gap-1 font-mono text-xs text-lime-300">
+                        <Gauge className="h-3.5 w-3.5" />
+                        {activeVehicle.mileage.toLocaleString("es-ES")} km
+                      </span>
+                    </div>
+
+                    <h2 className="mt-1.5 text-2xl font-black tracking-tight text-white sm:text-3xl">
+                      {activeVehicle.make} {activeVehicle.model}
+                    </h2>
+                    {activeVehicle.notes && (
+                      <p className="mt-1 text-xs text-slate-400 sm:text-sm">
+                        {activeVehicle.notes}
+                      </p>
+                    )}
+                  </div>
                 </div>
 
-                {/* Primary Actions — Touch-optimized 2-col primary + 3-col secondary on mobile */}
-                <div className="flex w-full flex-col gap-2 sm:w-auto sm:items-end">
+                {/* Primary & Secondary Action Dock */}
+                <div className="flex w-full flex-col gap-2 lg:w-auto lg:items-end">
                   <div className="grid grid-cols-2 gap-2 sm:flex">
                     <button
                       onClick={() => setAiOpen(true)}
-                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 px-3.5 py-2.5 text-xs font-semibold text-white shadow-lg shadow-orange-600/25 transition hover:brightness-110 sm:py-2 sm:text-sm"
+                      className="inline-flex items-center justify-center gap-2 rounded-2xl bg-lime-400 px-4 py-2.5 text-xs font-extrabold text-black shadow-lg shadow-lime-400/20 transition hover:bg-lime-300 sm:py-2 sm:text-sm"
                     >
                       <Sparkles className="h-4 w-4" />
                       Asistente IA
@@ -1392,7 +1530,7 @@ export function GarageApp() {
                         setEditingTask(null);
                         setAddTaskOpen(true);
                       }}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#2a3344] bg-[#151a24] px-3.5 py-2.5 text-xs font-medium text-white transition hover:border-orange-500/60 hover:bg-[#1b2230] sm:py-2 sm:text-sm"
+                      className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-white/15 bg-white/[0.06] px-4 py-2.5 text-xs font-bold text-white transition hover:border-lime-400/50 hover:bg-white/[0.1] sm:py-2 sm:text-sm"
                     >
                       <Plus className="h-4 w-4" />
                       Nueva tarea
@@ -1402,25 +1540,20 @@ export function GarageApp() {
                   <div className="grid grid-cols-3 gap-1.5 sm:flex sm:flex-wrap">
                     <button
                       onClick={() => setEditingVehicle(activeVehicle)}
-                      title="Editar datos del vehículo"
-                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#2a3344] bg-[#11151d] px-2.5 py-2 text-[11px] font-medium text-slate-200 transition hover:border-orange-500/60 hover:text-white sm:text-xs"
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-black/45 px-2.5 py-2 text-[11px] font-semibold text-slate-200 hover:border-lime-400/50 hover:text-white"
                     >
-                      <Edit3 className="h-3.5 w-3.5 text-orange-400" />
+                      <Edit3 className="h-3.5 w-3.5 text-lime-400" />
                       <span>Editar</span>
                     </button>
                     <button
                       onClick={() => setInvoiceOpen(true)}
-                      title="Escanear factura o ticket con IA"
-                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#2a3344] bg-[#11151d] px-2.5 py-2 text-[11px] font-medium text-slate-200 transition hover:border-orange-500/60 hover:text-white sm:text-xs"
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-black/45 px-2.5 py-2 text-[11px] font-semibold text-slate-200 hover:border-amber-400/50 hover:text-white"
                     >
-                      <Receipt className="h-3.5 w-3.5 text-orange-400" />
+                      <Receipt className="h-3.5 w-3.5 text-amber-400" />
                       <span>Factura IA</span>
                     </button>
-                    <label
-                      title="Subir o cambiar foto del vehículo"
-                      className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#2a3344] bg-[#11151d] px-2.5 py-2 text-[11px] font-medium text-slate-200 transition hover:border-amber-500/60 hover:text-white sm:text-xs"
-                    >
-                      <Camera className="h-3.5 w-3.5 text-amber-400" />
+                    <label className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-black/45 px-2.5 py-2 text-[11px] font-semibold text-slate-200 hover:border-cyan-400/50 hover:text-white">
+                      <Camera className="h-3.5 w-3.5 text-cyan-400" />
                       <span>Foto</span>
                       <input
                         type="file"
@@ -1440,16 +1573,14 @@ export function GarageApp() {
                           setups: vehicleSetups,
                         })
                       }
-                      title="Exportar Dossier técnico y de mantenimiento en PDF"
-                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#2a3344] bg-[#11151d] px-2.5 py-2 text-[11px] font-medium text-slate-200 transition hover:border-emerald-500/60 hover:text-white sm:text-xs"
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-black/45 px-2.5 py-2 text-[11px] font-semibold text-slate-200 hover:border-emerald-400/50 hover:text-white"
                     >
                       <FileDown className="h-3.5 w-3.5 text-emerald-400" />
                       <span>PDF</span>
                     </button>
                     <button
                       onClick={() => setShareOpen(true)}
-                      title="Compartir vehículo (enlace público o colaborador)"
-                      className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#2a3344] bg-[#11151d] px-2.5 py-2 text-[11px] font-medium text-slate-200 transition hover:border-cyan-500/60 hover:text-white sm:col-span-1 sm:text-xs"
+                      className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-black/45 px-2.5 py-2 text-[11px] font-semibold text-slate-200 hover:border-cyan-400/50 hover:text-white sm:col-span-1"
                     >
                       <Share2 className="h-3.5 w-3.5 text-cyan-400" />
                       <span>Compartir</span>
@@ -1458,50 +1589,45 @@ export function GarageApp() {
                 </div>
               </div>
 
-              {/* KPI Strip */}
-                <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-                  <div className="rounded-xl border border-[#1f2638] bg-[#0b0e16]/80 p-3">
-                    <p className="text-[11px] uppercase tracking-wider text-slate-400">
-                      Progreso
-                    </p>
-                    <div className="mt-1 flex items-baseline gap-2">
-                      <span className="font-mono text-xl font-bold text-white">
-                        {stats.progress}%
-                      </span>
-                      <span className="text-xs text-emerald-400">
-                        {stats.done}/{stats.total}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="rounded-xl border border-[#1f2638] bg-[#0b0e16]/80 p-3">
-                    <p className="text-[11px] uppercase tracking-wider text-slate-400">
-                      Por hacer
-                    </p>
-                    <p className="mt-1 font-mono text-xl font-bold text-slate-200">
-                      {stats.todo}
-                    </p>
-                  </div>
-                  <div className="rounded-xl border border-[#1f2638] bg-[#0b0e16]/80 p-3">
-                    <p className="text-[11px] uppercase tracking-wider text-slate-400">
-                      En progreso
-                    </p>
-                    <p className="mt-1 font-mono text-xl font-bold text-amber-400">
-                      {stats.inProgress}
-                    </p>
-                  </div>
-                  <div className="rounded-xl border border-[#1f2638] bg-[#0b0e16]/80 p-3">
-                    <p className="text-[11px] uppercase tracking-wider text-slate-400">
-                      Presupuesto est.
-                    </p>
-                    <p className="mt-1 font-mono text-xl font-bold text-white">
-                      {stats.totalCost.toLocaleString("es-ES")} €
-                    </p>
-                  </div>
+              {/* Compact Telemetry Strip */}
+              <div className="relative z-10 mt-5 grid grid-cols-2 gap-2.5 border-t border-white/[0.07] pt-4 sm:grid-cols-4">
+                <div className="rounded-2xl bg-black/40 px-3.5 py-2.5">
+                  <p className="font-mono text-[10px] uppercase tracking-wider text-slate-500">
+                    Por hacer
+                  </p>
+                  <p className="mt-0.5 font-mono text-xl font-black text-slate-100">
+                    {stats.todo}
+                  </p>
                 </div>
-              </section>
+                <div className="rounded-2xl bg-black/40 px-3.5 py-2.5">
+                  <p className="font-mono text-[10px] uppercase tracking-wider text-slate-500">
+                    En progreso
+                  </p>
+                  <p className="mt-0.5 font-mono text-xl font-black text-amber-400">
+                    {stats.inProgress}
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-black/40 px-3.5 py-2.5">
+                  <p className="font-mono text-[10px] uppercase tracking-wider text-slate-500">
+                    Completadas
+                  </p>
+                  <p className="mt-0.5 font-mono text-xl font-black text-lime-400">
+                    {stats.done}/{stats.total}
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-black/40 px-3.5 py-2.5">
+                  <p className="font-mono text-[10px] uppercase tracking-wider text-slate-500">
+                    Presupuesto est.
+                  </p>
+                  <p className="mt-0.5 font-mono text-xl font-black text-cyan-300">
+                    {stats.totalCost.toLocaleString("es-ES")} €
+                  </p>
+                </div>
+              </div>
+            </section>
 
-              {/* Vehicle Module Tabs */}
-              <nav className="no-scrollbar flex snap-x gap-1.5 overflow-x-auto rounded-2xl border border-[#1f2638] bg-[#0e1116] p-1.5">
+              {/* Floating Capsule Module Tabs */}
+              <nav className="no-scrollbar flex snap-x gap-1.5 overflow-x-auto rounded-2xl border border-white/[0.08] bg-[#0b0e12]/90 p-1.5 backdrop-blur-md">
                 {[
                   {
                     id: "checklist" as const,
@@ -1553,10 +1679,10 @@ export function GarageApp() {
                       key={tab.id}
                       type="button"
                       onClick={() => setActiveTab(tab.id)}
-                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
                         active
-                          ? "bg-orange-500 text-white shadow shadow-orange-500/20"
-                          : "text-slate-400 hover:bg-[#171d29] hover:text-slate-100"
+                          ? "bg-lime-400 text-black shadow shadow-lime-400/20"
+                          : "text-slate-400 hover:bg-white/[0.05] hover:text-slate-100"
                       }`}
                     >
                       <Icon className="h-3.5 w-3.5" />
@@ -1565,8 +1691,8 @@ export function GarageApp() {
                         <span
                           className={`rounded-md px-1.5 py-0.5 font-mono text-[10px] ${
                             active
-                              ? "bg-white/20 text-white"
-                              : "bg-[#1a2234] text-slate-300"
+                              ? "bg-black/15 text-black"
+                              : "bg-white/[0.07] text-slate-300"
                           }`}
                         >
                           {tab.count}
@@ -1719,10 +1845,16 @@ export function GarageApp() {
                     return (
                       <div
                         key={task.id}
-                        className={`group rounded-2xl border p-4 transition ${
+                        className={`group rounded-2xl border border-l-4 p-4 transition ${
                           isDone
-                            ? "border-[#1b2233] bg-[#0e121c]/70 opacity-75"
-                            : "border-[#21283b] bg-[#111623] hover:border-[#323d5a]"
+                            ? "border-white/[0.05] border-l-emerald-500/60 bg-[#0b0e12]/60 opacity-70"
+                            : task.priority === "critical"
+                              ? "border-white/[0.08] border-l-rose-500 bg-[#0f1319] hover:border-white/20"
+                              : task.priority === "high"
+                                ? "border-white/[0.08] border-l-amber-400 bg-[#0f1319] hover:border-white/20"
+                                : task.priority === "medium"
+                                  ? "border-white/[0.08] border-l-cyan-400 bg-[#0f1319] hover:border-white/20"
+                                  : "border-white/[0.08] border-l-slate-500 bg-[#0f1319] hover:border-white/20"
                         }`}
                       >
                         <div className="flex items-start gap-3.5">
@@ -2000,14 +2132,14 @@ export function GarageApp() {
         )}
       </div>
 
-      {/* Mobile Bottom Navigation Bar */}
-      <nav className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-[#1d232f] bg-[#0a0c10]/95 backdrop-blur-lg md:hidden">
-        <div className="mx-auto grid max-w-lg grid-cols-5 items-center px-2 pt-1.5">
+      {/* Floating Capsule Mobile Bottom Navigation Bar */}
+      <nav className="pb-safe fixed inset-x-3 bottom-2 z-40 rounded-2xl border border-white/10 bg-[#0a0d11]/95 shadow-2xl shadow-black/80 backdrop-blur-xl md:hidden">
+        <div className="mx-auto grid max-w-lg grid-cols-5 items-center px-1.5 py-1.5">
           <button
             type="button"
             onClick={() => setSelectedVehicleId(null)}
-            className={`flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[10px] font-medium transition ${
-              !activeVehicle ? "text-orange-400" : "text-slate-400"
+            className={`flex flex-col items-center gap-0.5 rounded-xl py-1 text-[10px] font-bold transition ${
+              !activeVehicle ? "text-lime-400" : "text-slate-400"
             }`}
           >
             <Car className="h-5 w-5" />
@@ -2017,10 +2149,10 @@ export function GarageApp() {
           <button
             type="button"
             onClick={() => setInventoryOpen(true)}
-            className="flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[10px] font-medium text-slate-400 active:text-cyan-400"
+            className="flex flex-col items-center gap-0.5 rounded-xl py-1 text-[10px] font-bold text-slate-400 active:text-cyan-400"
           >
             <Boxes className="h-5 w-5" />
-            <span>Inventario</span>
+            <span>Stock</span>
           </button>
 
           <button
@@ -2029,15 +2161,15 @@ export function GarageApp() {
             className="flex flex-col items-center justify-center"
             aria-label="Añadir vehículo"
           >
-            <span className="flex h-11 w-11 -translate-y-2 items-center justify-center rounded-2xl bg-gradient-to-br from-orange-500 to-orange-600 text-white shadow-lg shadow-orange-600/35 ring-4 ring-[#0a0c10]">
-              <Plus className="h-6 w-6" />
+            <span className="flex h-11 w-11 -translate-y-2.5 items-center justify-center rounded-2xl bg-lime-400 text-black shadow-lg shadow-lime-400/30 ring-4 ring-[#060709]">
+              <Plus className="h-6 w-6 stroke-[2.5]" />
             </span>
           </button>
 
           <button
             type="button"
             onClick={() => setProfileOpen(true)}
-            className="flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[10px] font-medium text-slate-400 active:text-white"
+            className="flex flex-col items-center gap-0.5 rounded-xl py-1 text-[10px] font-bold text-slate-400 active:text-white"
           >
             <User className="h-5 w-5" />
             <span>Perfil</span>
@@ -2047,7 +2179,7 @@ export function GarageApp() {
             <button
               type="button"
               onClick={() => setAdminOpen(true)}
-              className="flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[10px] font-medium text-amber-300"
+              className="flex flex-col items-center gap-0.5 rounded-xl py-1 text-[10px] font-bold text-amber-300"
             >
               <Shield className="h-5 w-5" />
               <span>Admin</span>
@@ -2056,7 +2188,7 @@ export function GarageApp() {
             <button
               type="button"
               onClick={handleLogout}
-              className="flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[10px] font-medium text-slate-400"
+              className="flex flex-col items-center gap-0.5 rounded-xl py-1 text-[10px] font-bold text-slate-400"
             >
               <LogOut className="h-5 w-5" />
               <span>Salir</span>
@@ -2064,6 +2196,7 @@ export function GarageApp() {
           )}
         </div>
       </nav>
+      </div>
 
       {/* Modals & Drawers */}
       <AddVehicleModal

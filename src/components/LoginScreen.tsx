@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2, Lock, User } from "lucide-react";
+import { ArrowRight, Loader2, Lock, User } from "lucide-react";
 import { PitCheckLogo } from "./PitCheckLogo";
 
 export interface AuthenticatedUser {
@@ -59,37 +59,38 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
   }
 
   return (
-    <div className="bg-telemetry-grid flex min-h-screen flex-col items-center justify-center bg-[#07080a] px-4 py-10">
+    <div className="bg-paddock-mesh flex min-h-[100dvh] flex-col items-center justify-center px-4 py-10">
       <div className="w-full max-w-md">
-        {/* Brand */}
+        {/* Brand Header */}
         <div className="mb-8 text-center">
-          <div className="mx-auto mb-3.5 flex justify-center">
-            <PitCheckLogo className="h-16 w-16 drop-shadow-[0_10px_25px_rgba(255,90,31,0.28)]" />
+          <div className="mx-auto mb-4 flex justify-center">
+            <PitCheckLogo className="h-16 w-16 drop-shadow-[0_12px_30px_rgba(163,230,53,0.18)]" />
           </div>
-          <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.28em] text-cyan-400">
-            TELEMETRY GARAGE OS
-          </p>
-          <h1 className="mt-1 text-3xl font-extrabold tracking-tight text-white">
-            PitCheck <span className="text-orange-500">Motorsport</span>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-lime-400/30 bg-lime-400/10 px-3 py-0.5 font-mono text-[10px] font-bold uppercase tracking-[0.25em] text-lime-300">
+            APEX PADDOCK OS
+          </span>
+          <h1 className="mt-2.5 text-3xl font-black tracking-tight text-white">
+            PitCheck <span className="text-lime-400">Motorsport</span>
           </h1>
           <p className="mt-1.5 text-sm text-slate-400">
-            Tu box digital para proyectos de coche y moto con IA
+            Control integral de taller, telemetría y proyectos IA
           </p>
         </div>
 
-        {/* Auth Card */}
-        <div className="overflow-hidden rounded-2xl border border-[#222936] bg-[#0e1116]/95 shadow-2xl backdrop-blur">
-          <div className="grid grid-cols-2 border-b border-[#202733] bg-[#090b0f] p-1.5">
+        {/* Glass Auth Card */}
+        <div className="glass-panel overflow-hidden rounded-3xl shadow-2xl">
+          <div className="grid grid-cols-2 border-b border-white/[0.07] bg-black/40 p-1.5">
             <button
               type="button"
               onClick={() => {
                 setMode("login");
                 setError(null);
               }}
-              className={`rounded-xl py-2 text-xs font-semibold transition ${mode === "login"
-                ? "bg-[#181e28] text-white shadow"
-                : "text-slate-400 hover:text-slate-200"
-                }`}
+              className={`rounded-2xl py-2.5 text-xs font-bold uppercase tracking-wider transition ${
+                mode === "login"
+                  ? "bg-lime-400 text-black shadow"
+                  : "text-slate-400 hover:text-white"
+              }`}
             >
               Iniciar sesión
             </button>
@@ -99,10 +100,11 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
                 setMode("register");
                 setError(null);
               }}
-              className={`rounded-xl py-2 text-xs font-semibold transition ${mode === "register"
-                ? "bg-[#181e28] text-white shadow"
-                : "text-slate-400 hover:text-slate-200"
-                }`}
+              className={`rounded-2xl py-2.5 text-xs font-bold uppercase tracking-wider transition ${
+                mode === "register"
+                  ? "bg-lime-400 text-black shadow"
+                  : "text-slate-400 hover:text-white"
+              }`}
             >
               Crear cuenta
             </button>
@@ -110,26 +112,26 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
 
           <form onSubmit={handleSubmit} className="space-y-4 p-6">
             <div>
-              <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              <label className="mb-1.5 block font-mono text-[10px] font-semibold uppercase tracking-widest text-slate-400">
                 Usuario
               </label>
               <div className="relative">
-                <User className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
+                <User className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-500" />
                 <input
                   type="text"
                   required
                   autoComplete="username"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  placeholder="Ej. admin"
-                  className="w-full rounded-xl border border-[#232b38] bg-[#080a0d] py-2.5 pl-9 pr-3 text-sm text-white placeholder-slate-500 focus:border-orange-500 focus:outline-none"
+                  placeholder="Tu usuario"
+                  className="w-full rounded-2xl border border-white/10 bg-black/50 py-2.5 pl-10 pr-3.5 text-sm text-white placeholder-slate-500 focus:border-lime-400 focus:outline-none"
                 />
               </div>
             </div>
 
             {mode === "register" && (
               <div>
-                <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                <label className="mb-1.5 block font-mono text-[10px] font-semibold uppercase tracking-widest text-slate-400">
                   Nombre visible (opcional)
                 </label>
                 <input
@@ -137,17 +139,17 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
                   placeholder="Ej. Roberto"
-                  className="w-full rounded-xl border border-[#232b38] bg-[#080a0d] px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-orange-500 focus:outline-none"
+                  className="w-full rounded-2xl border border-white/10 bg-black/50 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-lime-400 focus:outline-none"
                 />
               </div>
             )}
 
             <div>
-              <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              <label className="mb-1.5 block font-mono text-[10px] font-semibold uppercase tracking-widest text-slate-400">
                 Contraseña
               </label>
               <div className="relative">
-                <Lock className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
+                <Lock className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-500" />
                 <input
                   type="password"
                   required
@@ -158,13 +160,13 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full rounded-xl border border-[#232b38] bg-[#080a0d] py-2.5 pl-9 pr-3 text-sm text-white placeholder-slate-500 focus:border-orange-500 focus:outline-none"
+                  className="w-full rounded-2xl border border-white/10 bg-black/50 py-2.5 pl-10 pr-3.5 text-sm text-white placeholder-slate-500 focus:border-lime-400 focus:outline-none"
                 />
               </div>
             </div>
 
             {error && (
-              <div className="rounded-xl border border-red-500/40 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-200">
+              <div className="rounded-2xl border border-red-500/40 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-200">
                 {error}
               </div>
             )}
@@ -172,10 +174,18 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
             <button
               type="submit"
               disabled={loading}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 py-2.5 text-sm font-semibold text-white shadow-lg shadow-orange-600/25 transition hover:brightness-110 disabled:opacity-50"
+              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-lime-400 py-3 text-sm font-extrabold text-black shadow-lg shadow-lime-400/20 transition hover:bg-lime-300 disabled:opacity-50"
             >
-              {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-              {mode === "login" ? "Entrar al garaje" : "Registrar y entrar"}
+              {loading ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <>
+                  <span>
+                    {mode === "login" ? "Entrar al Paddock" : "Crear cuenta y entrar"}
+                  </span>
+                  <ArrowRight className="h-4 w-4" />
+                </>
+              )}
             </button>
           </form>
         </div>
