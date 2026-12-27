@@ -157,7 +157,7 @@ export function AiAssistantDrawer({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-sm">
+    <div className="fixed inset-x-0 top-0 bottom-[62px] z-50 flex justify-end bg-black/70 backdrop-blur-sm md:bottom-0">
       <div className="flex h-full w-full max-w-xl flex-col border-l border-[#252c40] bg-[#0e121b] shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[#232a3d] bg-[#111623] px-5 py-4">

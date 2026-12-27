@@ -2132,14 +2132,26 @@ export function GarageApp() {
         )}
       </div>
 
-      {/* Floating Capsule Mobile Bottom Navigation Bar */}
-      <nav className="pb-safe fixed inset-x-3 bottom-2 z-40 rounded-2xl border border-white/10 bg-[#0a0d11]/95 shadow-2xl shadow-black/80 backdrop-blur-xl md:hidden">
-        <div className="mx-auto grid max-w-lg grid-cols-5 items-center px-1.5 py-1.5">
+      {/* Instagram-style Persistent Mobile Bottom Navigation Bar */}
+      <nav className="pb-safe fixed inset-x-0 bottom-0 z-[60] border-t border-white/10 bg-[#080a0d]/95 backdrop-blur-xl md:hidden">
+        <div className="mx-auto grid max-w-lg grid-cols-5 items-center px-1 pt-1.5">
           <button
             type="button"
-            onClick={() => setSelectedVehicleId(null)}
-            className={`flex flex-col items-center gap-0.5 rounded-xl py-1 text-[10px] font-bold transition ${
-              !activeVehicle ? "text-lime-400" : "text-slate-400"
+            onClick={() => {
+              setInventoryOpen(false);
+              setProfileOpen(false);
+              setAdminOpen(false);
+              setAddVehicleOpen(false);
+              setEditingVehicle(null);
+              setAiOpen(false);
+              setShareOpen(false);
+              setInvoiceOpen(false);
+              setSelectedVehicleId(null);
+            }}
+            className={`flex flex-col items-center gap-0.5 rounded-xl py-1 text-[10px] font-semibold transition ${
+              !inventoryOpen && !profileOpen && !adminOpen && !addVehicleOpen
+                ? "text-lime-400"
+                : "text-slate-400"
             }`}
           >
             <Car className="h-5 w-5" />
@@ -2148,8 +2160,15 @@ export function GarageApp() {
 
           <button
             type="button"
-            onClick={() => setInventoryOpen(true)}
-            className="flex flex-col items-center gap-0.5 rounded-xl py-1 text-[10px] font-bold text-slate-400 active:text-cyan-400"
+            onClick={() => {
+              setProfileOpen(false);
+              setAdminOpen(false);
+              setAddVehicleOpen(false);
+              setInventoryOpen((prev) => !prev);
+            }}
+            className={`flex flex-col items-center gap-0.5 rounded-xl py-1 text-[10px] font-semibold transition ${
+              inventoryOpen ? "text-lime-400" : "text-slate-400"
+            }`}
           >
             <Boxes className="h-5 w-5" />
             <span>Stock</span>
@@ -2157,19 +2176,37 @@ export function GarageApp() {
 
           <button
             type="button"
-            onClick={() => setAddVehicleOpen(true)}
+            onClick={() => {
+              setInventoryOpen(false);
+              setProfileOpen(false);
+              setAdminOpen(false);
+              setAddVehicleOpen((prev) => !prev);
+            }}
             className="flex flex-col items-center justify-center"
             aria-label="Añadir vehículo"
           >
-            <span className="flex h-11 w-11 -translate-y-2.5 items-center justify-center rounded-2xl bg-lime-400 text-black shadow-lg shadow-lime-400/30 ring-4 ring-[#060709]">
-              <Plus className="h-6 w-6 stroke-[2.5]" />
+            <span
+              className={`flex h-10 w-10 items-center justify-center rounded-2xl transition ${
+                addVehicleOpen
+                  ? "bg-white text-black"
+                  : "bg-lime-400 text-black shadow-lg shadow-lime-400/25"
+              }`}
+            >
+              <Plus className="h-5 w-5 stroke-[2.5]" />
             </span>
           </button>
 
           <button
             type="button"
-            onClick={() => setProfileOpen(true)}
-            className="flex flex-col items-center gap-0.5 rounded-xl py-1 text-[10px] font-bold text-slate-400 active:text-white"
+            onClick={() => {
+              setInventoryOpen(false);
+              setAdminOpen(false);
+              setAddVehicleOpen(false);
+              setProfileOpen((prev) => !prev);
+            }}
+            className={`flex flex-col items-center gap-0.5 rounded-xl py-1 text-[10px] font-semibold transition ${
+              profileOpen ? "text-lime-400" : "text-slate-400"
+            }`}
           >
             <User className="h-5 w-5" />
             <span>Perfil</span>
@@ -2178,8 +2215,15 @@ export function GarageApp() {
           {user.role === "admin" ? (
             <button
               type="button"
-              onClick={() => setAdminOpen(true)}
-              className="flex flex-col items-center gap-0.5 rounded-xl py-1 text-[10px] font-bold text-amber-300"
+              onClick={() => {
+                setInventoryOpen(false);
+                setProfileOpen(false);
+                setAddVehicleOpen(false);
+                setAdminOpen((prev) => !prev);
+              }}
+              className={`flex flex-col items-center gap-0.5 rounded-xl py-1 text-[10px] font-semibold transition ${
+                adminOpen ? "text-lime-400" : "text-amber-300"
+              }`}
             >
               <Shield className="h-5 w-5" />
               <span>Admin</span>
@@ -2188,7 +2232,7 @@ export function GarageApp() {
             <button
               type="button"
               onClick={handleLogout}
-              className="flex flex-col items-center gap-0.5 rounded-xl py-1 text-[10px] font-bold text-slate-400"
+              className="flex flex-col items-center gap-0.5 rounded-xl py-1 text-[10px] font-semibold text-slate-400"
             >
               <LogOut className="h-5 w-5" />
               <span>Salir</span>

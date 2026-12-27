@@ -10,7 +10,7 @@ const inter = Inter({
 
 const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
-  variable: "--font-mono",
+  variable: "--font-jetbrains-mono",
 });
 
 export const metadata: Metadata = {
@@ -42,10 +42,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="es" className="dark">
-      <body
-        className={`${inter.variable} ${jetbrainsMono.variable} min-h-screen bg-[#090b10] text-slate-100 antialiased`}
-      >
+    <html
+      lang="es"
+      className={`dark ${inter.variable} ${jetbrainsMono.variable}`}
+    >
+      <body className="min-h-screen bg-[#060709] font-sans text-slate-100 antialiased">
         <ServiceWorkerRegistrar />
         {children}
       </body>
