@@ -129,8 +129,8 @@ export function ShareVehicleModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-[#252c40] bg-[#111520] shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-0 backdrop-blur-sm sm:items-center sm:p-4">
+      <div className="flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border border-[#232b38] bg-[#0e1116] shadow-2xl sm:rounded-2xl">
         <div className="flex items-center justify-between border-b border-[#232a3d] px-6 py-4">
           <div className="flex items-center gap-2.5">
             <Share2 className="h-5 w-5 text-rose-400" />
@@ -151,7 +151,7 @@ export function ShareVehicleModal({
           </button>
         </div>
 
-        <div className="space-y-5 p-6">
+        <div className="space-y-5 overflow-y-auto p-6">
           {error && (
             <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-200">
               {error}

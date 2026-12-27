@@ -13,6 +13,10 @@ import {
 } from "lucide-react";
 import { compressImageFile } from "@/lib/image-utils";
 import { exportFuelLogsToExcel } from "@/lib/export-excel";
+import {
+  saveVehicleModulesCache,
+  sendOrQueueMutation,
+} from "@/lib/offline-modules";
 import { FuelLog, Vehicle } from "@/types/garage";
 
 interface FuelConsumptionTabProps {
@@ -156,24 +160,36 @@ export function FuelConsumptionTab({
     if (!(Number(tripKm) > 0) || !(Number(liters) > 0)) return;
     setAdding(true);
     try {
-      const res = await fetch(`/api/vehicles/${vehicle.id}/fuel`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          fill_date: fillDate,
-          trip_km: Number(tripKm),
-          odometer_km: Number(odometerKm) || 0,
-          liters: Number(liters),
-          price_per_liter: Number(pricePerLiter) || 0,
-          total_cost: Number(totalCost) || 0,
-          fuel_type: fuelType,
-          station,
-          notes,
-        }),
-      });
+      const l = Number(liters);
+      const p = Number(pricePerLiter) || 0;
+      const tot = Number(totalCost) || (l > 0 && p > 0 ? Math.round(l * p * 100) / 100 : 0);
+      const payload = {
+        fill_date: fillDate,
+        trip_km: Number(tripKm),
+        odometer_km: Number(odometerKm) || 0,
+        liters: l,
+        price_per_liter: p > 0 ? p : tot > 0 ? Math.round((tot / l) * 1000) / 1000 : 0,
+        total_cost: tot,
+        fuel_type: fuelType,
+        station: station.trim(),
+        notes: notes.trim(),
+      };
+      const tempLog: FuelLog = {
+        ...payload,
+        id: `offline-fuel-${crypto.randomUUID()}`,
+        vehicle_id: vehicle.id,
+        full_tank: true,
+        created_at: new Date().toISOString(),
+      };
+      const res = await sendOrQueueMutation<{ log?: FuelLog }>(
+        `/api/vehicles/${vehicle.id}/fuel`,
+        "POST",
+        payload
+      );
       if (res.ok) {
-        const { log } = (await res.json()) as { log: FuelLog };
-        onLogsChanged([log, ...logs]);
+        const nextLogs = [res.data?.log ?? tempLog, ...logs];
+        onLogsChanged(nextLogs);
+        saveVehicleModulesCache(vehicle.id, { fuelLogs: nextLogs });
         setTripKm("");
         setLiters("");
         setTotalCost("");
@@ -186,10 +202,15 @@ export function FuelConsumptionTab({
   }
 
   async function handleDelete(logId: string) {
-    onLogsChanged(logs.filter((l) => l.id !== logId));
-    await fetch(`/api/vehicles/${vehicle.id}/fuel?logId=${logId}`, {
-      method: "DELETE",
-    });
+    const nextLogs = logs.filter((l) => l.id !== logId);
+    onLogsChanged(nextLogs);
+    saveVehicleModulesCache(vehicle.id, { fuelLogs: nextLogs });
+    if (!logId.startsWith("offline-")) {
+      await sendOrQueueMutation(
+        `/api/vehicles/${vehicle.id}/fuel?logId=${logId}`,
+        "DELETE"
+      );
+    }
   }
 
   return (

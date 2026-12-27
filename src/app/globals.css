@@ -12,6 +12,7 @@
 
 * {
   box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
 }
 
 html,
@@ -20,6 +21,17 @@ body {
   color: #f4f6f9;
   font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+  overscroll-behavior-y: none;
+}
+
+/* Prevent iOS Safari auto-zoom on form focus */
+@media (max-width: 640px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
 }
 
 .bg-telemetry-grid {
@@ -30,7 +42,19 @@ body {
   background-size: 100% 100%, 100% 100%, 24px 24px;
 }
 
-/* Custom sleek dark scrollbars */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+/* Custom sleek dark scrollbars (desktop) */
 ::-webkit-scrollbar {
   width: 7px;
   height: 7px;

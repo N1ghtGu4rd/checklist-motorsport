@@ -92,8 +92,8 @@ export function AddTaskModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-[#252c40] bg-[#111520] shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-0 backdrop-blur-sm sm:items-center sm:p-4">
+      <div className="flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border border-[#232b38] bg-[#0e1116] shadow-2xl sm:rounded-2xl">
         <div className="flex items-center justify-between border-b border-[#232a3d] px-6 py-4">
           <h2 className="text-base font-semibold text-white">
             {editingTask ? "Editar tarea de taller" : "Nueva tarea en la checklist"}
@@ -106,7 +106,7 @@ export function AddTaskModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4 p-6">
+        <form onSubmit={handleSubmit} className="space-y-4 overflow-y-auto p-6">
           <div>
             <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400">
               Título de la tarea *

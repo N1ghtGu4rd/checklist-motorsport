@@ -10,6 +10,10 @@ import {
   Trash2,
 } from "lucide-react";
 import { PART_STATUS_META, PartItem, PartStatus } from "@/types/garage";
+import {
+  saveVehicleModulesCache,
+  sendOrQueueMutation,
+} from "@/lib/offline-modules";
 
 interface PartsManagerTabProps {
   vehicleId: string;
@@ -48,23 +52,33 @@ export function PartsManagerTab({
     if (!name.trim()) return;
     setAdding(true);
     try {
-      const res = await fetch(`/api/vehicles/${vehicleId}/parts`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name,
-          oem_ref: oemRef,
-          supplier,
-          buy_url: buyUrl,
-          quantity,
-          estimated_cost: estimatedCost,
-          actual_cost: actualCost,
-          status: "to_find",
-        }),
-      });
+      const payload = {
+        name: name.trim(),
+        oem_ref: oemRef.trim(),
+        supplier: supplier.trim(),
+        buy_url: buyUrl.trim(),
+        quantity,
+        estimated_cost: estimatedCost,
+        actual_cost: actualCost,
+        status: "to_find" as PartStatus,
+      };
+      const tempPart: PartItem = {
+        ...payload,
+        id: `offline-part-${crypto.randomUUID()}`,
+        vehicle_id: vehicleId,
+        notes: "",
+        created_at: new Date().toISOString(),
+      };
+      const res = await sendOrQueueMutation<{ part?: PartItem }>(
+        `/api/vehicles/${vehicleId}/parts`,
+        "POST",
+        payload
+      );
       if (res.ok) {
-        const { part } = (await res.json()) as { part: PartItem };
-        onPartsChanged([part, ...parts]);
+        const created = res.data?.part ?? tempPart;
+        const nextList = [created, ...parts];
+        onPartsChanged(nextList);
+        saveVehicleModulesCache(vehicleId, { parts: nextList });
         setName("");
         setOemRef("");
         setSupplier("");
@@ -84,18 +98,25 @@ export function PartsManagerTab({
       p.id === part.id ? { ...p, status: nextStatus } : p
     );
     onPartsChanged(nextList);
-    await fetch(`/api/vehicles/${vehicleId}/parts`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ partId: part.id, status: nextStatus }),
-    });
+    saveVehicleModulesCache(vehicleId, { parts: nextList });
+    if (!part.id.startsWith("offline-")) {
+      await sendOrQueueMutation(`/api/vehicles/${vehicleId}/parts`, "PATCH", {
+        partId: part.id,
+        status: nextStatus,
+      });
+    }
   }
 
   async function handleDelete(partId: string) {
-    onPartsChanged(parts.filter((p) => p.id !== partId));
-    await fetch(`/api/vehicles/${vehicleId}/parts?partId=${partId}`, {
-      method: "DELETE",
-    });
+    const nextList = parts.filter((p) => p.id !== partId);
+    onPartsChanged(nextList);
+    saveVehicleModulesCache(vehicleId, { parts: nextList });
+    if (!partId.startsWith("offline-")) {
+      await sendOrQueueMutation(
+        `/api/vehicles/${vehicleId}/parts?partId=${partId}`,
+        "DELETE"
+      );
+    }
   }
 
   return (

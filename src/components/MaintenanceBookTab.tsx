@@ -20,6 +20,10 @@ import {
   TaskCategory,
   Vehicle,
 } from "@/types/garage";
+import {
+  saveVehicleModulesCache,
+  sendOrQueueMutation,
+} from "@/lib/offline-modules";
 
 interface MaintenanceBookTabProps {
   vehicle: Vehicle;
@@ -79,19 +83,31 @@ export function MaintenanceBookTab({
     if (!remTitle.trim()) return;
     setAddingRem(true);
     try {
-      const res = await fetch(`/api/vehicles/${vehicle.id}/maintenance`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          kind: "reminder",
-          title: remTitle,
-          due_date: remDate || null,
-          due_mileage: remKm ? Number(remKm) : null,
-        }),
-      });
+      const payload = {
+        kind: "reminder",
+        title: remTitle.trim(),
+        due_date: remDate || null,
+        due_mileage: remKm ? Number(remKm) : null,
+      };
+      const tempRem: MaintenanceReminder = {
+        id: `offline-rem-${crypto.randomUUID()}`,
+        vehicle_id: vehicle.id,
+        title: payload.title,
+        due_date: payload.due_date,
+        due_mileage: payload.due_mileage,
+        notes: "",
+        completed: false,
+        created_at: new Date().toISOString(),
+      };
+      const res = await sendOrQueueMutation<{ reminder?: MaintenanceReminder }>(
+        `/api/vehicles/${vehicle.id}/maintenance`,
+        "POST",
+        payload
+      );
       if (res.ok) {
-        const { reminder } = (await res.json()) as { reminder: MaintenanceReminder };
-        onChanged(logs, [reminder, ...reminders]);
+        const nextReminders = [res.data?.reminder ?? tempRem, ...reminders];
+        onChanged(logs, nextReminders);
+        saveVehicleModulesCache(vehicle.id, { reminders: nextReminders });
         setRemTitle("");
         setRemDate("");
         setRemKm("");
@@ -103,28 +119,30 @@ export function MaintenanceBookTab({
 
   async function handleToggleReminder(r: MaintenanceReminder) {
     const nextCompleted = !r.completed;
-    onChanged(
-      logs,
-      reminders.map((x) =>
-        x.id === r.id ? { ...x, completed: nextCompleted } : x
-      )
+    const nextReminders = reminders.map((x) =>
+      x.id === r.id ? { ...x, completed: nextCompleted } : x
     );
-    await fetch(`/api/vehicles/${vehicle.id}/maintenance`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ reminderId: r.id, completed: nextCompleted }),
-    });
+    onChanged(logs, nextReminders);
+    saveVehicleModulesCache(vehicle.id, { reminders: nextReminders });
+    if (!r.id.startsWith("offline-")) {
+      await sendOrQueueMutation(
+        `/api/vehicles/${vehicle.id}/maintenance`,
+        "PATCH",
+        { reminderId: r.id, completed: nextCompleted }
+      );
+    }
   }
 
   async function handleDeleteReminder(id: string) {
-    onChanged(
-      logs,
-      reminders.filter((x) => x.id !== id)
-    );
-    await fetch(
-      `/api/vehicles/${vehicle.id}/maintenance?kind=reminder&itemId=${id}`,
-      { method: "DELETE" }
-    );
+    const nextReminders = reminders.filter((x) => x.id !== id);
+    onChanged(logs, nextReminders);
+    saveVehicleModulesCache(vehicle.id, { reminders: nextReminders });
+    if (!id.startsWith("offline-")) {
+      await sendOrQueueMutation(
+        `/api/vehicles/${vehicle.id}/maintenance?kind=reminder&itemId=${id}`,
+        "DELETE"
+      );
+    }
   }
 
   async function handleAddLog(e: React.FormEvent) {
@@ -132,23 +150,37 @@ export function MaintenanceBookTab({
     if (!logTitle.trim()) return;
     setAddingLog(true);
     try {
-      const res = await fetch(`/api/vehicles/${vehicle.id}/maintenance`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          kind: "log",
-          title: logTitle,
-          category: logCategory,
-          service_date: logDate,
-          mileage: logKm,
-          cost: logCost,
-          workshop: logWorkshop,
-          notes: logNotes,
-        }),
-      });
+      const payload = {
+        kind: "log",
+        title: logTitle.trim(),
+        category: logCategory,
+        service_date: logDate,
+        mileage: logKm,
+        cost: logCost,
+        workshop: logWorkshop.trim(),
+        notes: logNotes.trim(),
+      };
+      const tempLog: MaintenanceLog = {
+        id: `offline-log-${crypto.randomUUID()}`,
+        vehicle_id: vehicle.id,
+        title: payload.title,
+        category: payload.category,
+        service_date: payload.service_date,
+        mileage: payload.mileage,
+        cost: payload.cost,
+        workshop: payload.workshop,
+        notes: payload.notes,
+        created_at: new Date().toISOString(),
+      };
+      const res = await sendOrQueueMutation<{ log?: MaintenanceLog }>(
+        `/api/vehicles/${vehicle.id}/maintenance`,
+        "POST",
+        payload
+      );
       if (res.ok) {
-        const { log } = (await res.json()) as { log: MaintenanceLog };
-        onChanged([log, ...logs], reminders);
+        const nextLogs = [res.data?.log ?? tempLog, ...logs];
+        onChanged(nextLogs, reminders);
+        saveVehicleModulesCache(vehicle.id, { logs: nextLogs });
         setLogTitle("");
         setLogCost(0);
         setLogWorkshop("");
@@ -160,14 +192,15 @@ export function MaintenanceBookTab({
   }
 
   async function handleDeleteLog(id: string) {
-    onChanged(
-      logs.filter((x) => x.id !== id),
-      reminders
-    );
-    await fetch(
-      `/api/vehicles/${vehicle.id}/maintenance?kind=log&itemId=${id}`,
-      { method: "DELETE" }
-    );
+    const nextLogs = logs.filter((x) => x.id !== id);
+    onChanged(nextLogs, reminders);
+    saveVehicleModulesCache(vehicle.id, { logs: nextLogs });
+    if (!id.startsWith("offline-")) {
+      await sendOrQueueMutation(
+        `/api/vehicles/${vehicle.id}/maintenance?kind=log&itemId=${id}`,
+        "DELETE"
+      );
+    }
   }
 
   if (loading) {

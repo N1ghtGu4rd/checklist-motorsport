@@ -84,6 +84,13 @@ import {
   loadOfflineSnapshot,
   saveOfflineSnapshot,
 } from "@/lib/offline-db";
+import {
+  flushApiMutations,
+  listApiMutations,
+  loadVehicleModulesCache,
+  prefetchAllOfflineData,
+  saveVehicleModulesCache,
+} from "@/lib/offline-modules";
 
 const NEXT_STATUS: Record<TaskStatus, TaskStatus> = {
   todo: "in_progress",
@@ -173,6 +180,8 @@ export function GarageApp() {
         setVehicles(nextVehicles);
         setTasks(nextTasks);
         await saveOfflineSnapshot({ vehicles: nextVehicles, tasks: nextTasks });
+        // Background pre-sync: cache Inventory + all vehicles' modules for 100% offline access
+        prefetchAllOfflineData(nextVehicles.map((v) => v.id)).catch(() => {});
         setSelectedVehicleId((prev) =>
           prev && nextVehicles.some((v) => v.id === prev) ? prev : null
         );
@@ -280,17 +289,29 @@ export function GarageApp() {
     }
   }
 
+  const refreshPendingCount = useCallback(async () => {
+    const [q1, q2] = await Promise.all([
+      listSyncQueue(),
+      Promise.resolve(listApiMutations()),
+    ]);
+    setPendingSyncCount(q1.length + q2.length);
+    return q1.length + q2.length;
+  }, []);
+
   const syncPendingAndRefresh = useCallback(async () => {
     if (typeof navigator !== "undefined" && !navigator.onLine) return;
     setIsSyncing(true);
     try {
-      const result = await flushSyncQueue();
-      setPendingSyncCount(result.remaining);
-      if (result.authExpired) {
+      const [res1, res2] = await Promise.all([
+        flushSyncQueue(),
+        flushApiMutations(),
+      ]);
+      setPendingSyncCount(res1.remaining + res2.remaining);
+      if (res1.authExpired) {
         setUser(null);
         return;
       }
-      if (result.synced > 0) {
+      if (res1.synced > 0 || res2.synced > 0) {
         await loadGarage();
       }
     } finally {
@@ -298,7 +319,7 @@ export function GarageApp() {
     }
   }, [loadGarage]);
 
-  // Listen to browser online/offline transitions
+  // Listen to browser online/offline transitions and module queue changes
   useEffect(() => {
     if (typeof window === "undefined") return;
     setIsOnline(navigator.onLine);
@@ -310,20 +331,24 @@ export function GarageApp() {
     const handleOffline = () => {
       setIsOnline(false);
     };
+    const handleQueueChanged = () => {
+      refreshPendingCount();
+    };
 
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
+    window.addEventListener("pitcheck:queue-changed", handleQueueChanged);
     return () => {
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
+      window.removeEventListener("pitcheck:queue-changed", handleQueueChanged);
     };
-  }, [syncPendingAndRefresh]);
+  }, [syncPendingAndRefresh, refreshPendingCount]);
 
   useEffect(() => {
     (async () => {
       try {
-        const queued = await listSyncQueue();
-        setPendingSyncCount(queued.length);
+        const queuedCount = await refreshPendingCount();
 
         if (typeof navigator !== "undefined" && !navigator.onLine) {
           const snap = await loadOfflineSnapshot();
@@ -342,9 +367,12 @@ export function GarageApp() {
           setStorageMode(data.storageMode ?? "local-file");
           if (data.user) {
             await saveOfflineSnapshot({ user: data.user });
-            if (queued.length > 0) {
-              const syncRes = await flushSyncQueue();
-              setPendingSyncCount(syncRes.remaining);
+            if (queuedCount > 0) {
+              const [r1, r2] = await Promise.all([
+                flushSyncQueue(),
+                flushApiMutations(),
+              ]);
+              setPendingSyncCount(r1.remaining + r2.remaining);
             }
             await loadGarage();
           }
@@ -399,14 +427,23 @@ export function GarageApp() {
       return;
     }
 
-    const cacheKey = `pitcheck_mod_${vid}`;
+    const cached = loadVehicleModulesCache(vid);
+    if (cached) {
+      setVehicleSpecs(cached.specs);
+      setVehicleParts(cached.parts);
+      setVehicleLogs(cached.logs);
+      setVehicleReminders(cached.reminders);
+      setVehicleSetups(cached.setups);
+      setVehicleFuelLogs(cached.fuelLogs);
+    }
+
     let cancelled = false;
-    setModuleLoading(true);
+    if (!cached) setModuleLoading(true);
 
     (async () => {
       try {
         if (vid.startsWith("offline-") || (typeof navigator !== "undefined" && !navigator.onLine)) {
-          throw new Error("offline");
+          return;
         }
         const [sRes, pRes, mRes, stRes, fRes] = await Promise.all([
           fetch(`/api/vehicles/${vid}/specs`),
@@ -431,44 +468,16 @@ export function GarageApp() {
         setVehicleSetups(setupsData);
         setVehicleFuelLogs(fuelData);
 
-        try {
-          window.localStorage.setItem(
-            cacheKey,
-            JSON.stringify({
-              specs: specsData,
-              parts: partsData,
-              logs: maintData.logs ?? [],
-              reminders: maintData.reminders ?? [],
-              setups: setupsData,
-              fuelLogs: fuelData,
-            })
-          );
-        } catch {
-          // ignore quota
-        }
+        saveVehicleModulesCache(vid, {
+          specs: specsData,
+          parts: partsData,
+          logs: maintData.logs ?? [],
+          reminders: maintData.reminders ?? [],
+          setups: setupsData,
+          fuelLogs: fuelData,
+        });
       } catch {
-        if (cancelled) return;
-        try {
-          const raw = window.localStorage.getItem(cacheKey);
-          if (raw) {
-            const parsed = JSON.parse(raw);
-            setVehicleSpecs(parsed.specs ?? null);
-            setVehicleParts(parsed.parts ?? []);
-            setVehicleLogs(parsed.logs ?? []);
-            setVehicleReminders(parsed.reminders ?? []);
-            setVehicleSetups(parsed.setups ?? []);
-            setVehicleFuelLogs(parsed.fuelLogs ?? []);
-          } else {
-            setVehicleSpecs(null);
-            setVehicleParts([]);
-            setVehicleLogs([]);
-            setVehicleReminders([]);
-            setVehicleSetups([]);
-            setVehicleFuelLogs([]);
-          }
-        } catch {
-          // ignore
-        }
+        // Already hydrated from local cache above
       } finally {
         if (!cancelled) setModuleLoading(false);
       }
@@ -892,34 +901,34 @@ export function GarageApp() {
             <button
               onClick={() => setInventoryOpen(true)}
               title="Inventario de consumibles y herramientas del garaje"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#222936] bg-[#11151d] px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-cyan-500/50 hover:text-white"
+              className="hidden items-center gap-1.5 rounded-xl border border-[#222936] bg-[#11151d] px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-cyan-500/50 hover:text-white md:inline-flex"
             >
               <Boxes className="h-3.5 w-3.5 text-cyan-400" />
-              <span className="hidden sm:inline">Inventario</span>
+              <span>Inventario</span>
             </button>
 
             <button
               onClick={() => setProfileOpen(true)}
               title="Gestionar mi perfil"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#222936] bg-[#11151d] px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-slate-500 hover:text-white"
+              className="hidden items-center gap-1.5 rounded-xl border border-[#222936] bg-[#11151d] px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-slate-500 hover:text-white md:inline-flex"
             >
               <User className="h-3.5 w-3.5 text-cyan-400" />
-              <span className="hidden sm:inline">Mi perfil</span>
+              <span>Mi perfil</span>
             </button>
 
             {user.role === "admin" && (
               <button
                 onClick={() => setAdminOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-300 transition hover:bg-amber-500/20"
+                className="hidden items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-300 transition hover:bg-amber-500/20 md:inline-flex"
               >
                 <Shield className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Admin</span>
+                <span>Admin</span>
               </button>
             )}
 
             <button
               onClick={() => setAddVehicleOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow shadow-orange-600/20 transition hover:brightness-110"
+              className="hidden items-center gap-1.5 rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow shadow-orange-600/20 transition hover:brightness-110 md:inline-flex"
             >
               <Plus className="h-4 w-4" />
               <span>Añadir vehículo</span>
@@ -938,7 +947,7 @@ export function GarageApp() {
       </header>
 
       {/* Main Content: Either GARAGE SHOWROOM (Home) or FULL-WIDTH VEHICLE WORKSPACE */}
-      <div className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
+      <div className="mx-auto w-full max-w-7xl flex-1 px-3.5 pb-24 pt-4 sm:px-6 sm:py-6 md:pb-8">
         {!activeVehicle ? (
           /* ==================== GARAGE SHOWROOM HOME ==================== */
           <div className="space-y-6">
@@ -1368,79 +1377,84 @@ export function GarageApp() {
                   )}
                 </div>
 
-                {/* Primary Actions */}
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    onClick={() => setAiOpen(true)}
-                    className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-orange-600/25 transition hover:brightness-110 sm:text-sm"
-                  >
-                    <Sparkles className="h-4 w-4" />
-                    Asistente IA
-                  </button>
-                  <button
-                    onClick={() => {
-                      setEditingTask(null);
-                      setAddTaskOpen(true);
-                    }}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#2a3344] bg-[#151a24] px-3.5 py-2 text-xs font-medium text-white transition hover:border-orange-500/60 hover:bg-[#1b2230] sm:text-sm"
-                  >
-                    <Plus className="h-4 w-4" />
-                    Nueva tarea
-                  </button>
-                  <button
-                    onClick={() => setEditingVehicle(activeVehicle)}
-                    title="Editar datos del vehículo"
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#2a3344] bg-[#11151d] px-3 py-2 text-xs font-medium text-slate-200 transition hover:border-orange-500/60 hover:text-white"
-                  >
-                    <Edit3 className="h-4 w-4 text-orange-400" />
-                    <span className="hidden sm:inline">Editar</span>
-                  </button>
-                  <button
-                    onClick={() => setInvoiceOpen(true)}
-                    title="Escanear factura o ticket con IA"
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#2a3344] bg-[#11151d] px-3 py-2 text-xs font-medium text-slate-200 transition hover:border-orange-500/60 hover:text-white"
-                  >
-                    <Receipt className="h-4 w-4 text-orange-400" />
-                    <span className="hidden sm:inline">Factura IA</span>
-                  </button>
-                  <label
-                    title="Subir o cambiar foto del vehículo"
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#2a3344] bg-[#11151d] px-3 py-2 text-xs font-medium text-slate-200 transition hover:border-amber-500/60 hover:text-white"
-                  >
-                    <Camera className="h-4 w-4 text-amber-400" />
-                    <span className="hidden sm:inline">Foto</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={(e) => handleUpdateVehiclePhoto(activeVehicle, e)}
-                      className="hidden"
-                    />
-                  </label>
-                  <button
-                    onClick={() =>
-                      exportVehicleDossierPdf({
-                        vehicle: activeVehicle,
-                        tasks: vehicleTasks,
-                        specs: vehicleSpecs,
-                        parts: vehicleParts,
-                        logs: vehicleLogs,
-                        setups: vehicleSetups,
-                      })
-                    }
-                    title="Exportar Dossier técnico y de mantenimiento en PDF"
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#2a3344] bg-[#11151d] px-3 py-2 text-xs font-medium text-slate-200 transition hover:border-emerald-500/60 hover:text-white"
-                  >
-                    <FileDown className="h-4 w-4 text-emerald-400" />
-                    <span className="hidden sm:inline">Dossier PDF</span>
-                  </button>
-                  <button
-                    onClick={() => setShareOpen(true)}
-                    title="Compartir vehículo (enlace público o colaborador)"
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#2a3344] bg-[#11151d] px-3 py-2 text-xs font-medium text-slate-200 transition hover:border-cyan-500/60 hover:text-white"
-                  >
-                    <Share2 className="h-4 w-4 text-cyan-400" />
-                    <span className="hidden sm:inline">Compartir</span>
-                  </button>
+                {/* Primary Actions — Touch-optimized 2-col primary + 3-col secondary on mobile */}
+                <div className="flex w-full flex-col gap-2 sm:w-auto sm:items-end">
+                  <div className="grid grid-cols-2 gap-2 sm:flex">
+                    <button
+                      onClick={() => setAiOpen(true)}
+                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 px-3.5 py-2.5 text-xs font-semibold text-white shadow-lg shadow-orange-600/25 transition hover:brightness-110 sm:py-2 sm:text-sm"
+                    >
+                      <Sparkles className="h-4 w-4" />
+                      Asistente IA
+                    </button>
+                    <button
+                      onClick={() => {
+                        setEditingTask(null);
+                        setAddTaskOpen(true);
+                      }}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#2a3344] bg-[#151a24] px-3.5 py-2.5 text-xs font-medium text-white transition hover:border-orange-500/60 hover:bg-[#1b2230] sm:py-2 sm:text-sm"
+                    >
+                      <Plus className="h-4 w-4" />
+                      Nueva tarea
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-1.5 sm:flex sm:flex-wrap">
+                    <button
+                      onClick={() => setEditingVehicle(activeVehicle)}
+                      title="Editar datos del vehículo"
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#2a3344] bg-[#11151d] px-2.5 py-2 text-[11px] font-medium text-slate-200 transition hover:border-orange-500/60 hover:text-white sm:text-xs"
+                    >
+                      <Edit3 className="h-3.5 w-3.5 text-orange-400" />
+                      <span>Editar</span>
+                    </button>
+                    <button
+                      onClick={() => setInvoiceOpen(true)}
+                      title="Escanear factura o ticket con IA"
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#2a3344] bg-[#11151d] px-2.5 py-2 text-[11px] font-medium text-slate-200 transition hover:border-orange-500/60 hover:text-white sm:text-xs"
+                    >
+                      <Receipt className="h-3.5 w-3.5 text-orange-400" />
+                      <span>Factura IA</span>
+                    </button>
+                    <label
+                      title="Subir o cambiar foto del vehículo"
+                      className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#2a3344] bg-[#11151d] px-2.5 py-2 text-[11px] font-medium text-slate-200 transition hover:border-amber-500/60 hover:text-white sm:text-xs"
+                    >
+                      <Camera className="h-3.5 w-3.5 text-amber-400" />
+                      <span>Foto</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => handleUpdateVehiclePhoto(activeVehicle, e)}
+                        className="hidden"
+                      />
+                    </label>
+                    <button
+                      onClick={() =>
+                        exportVehicleDossierPdf({
+                          vehicle: activeVehicle,
+                          tasks: vehicleTasks,
+                          specs: vehicleSpecs,
+                          parts: vehicleParts,
+                          logs: vehicleLogs,
+                          setups: vehicleSetups,
+                        })
+                      }
+                      title="Exportar Dossier técnico y de mantenimiento en PDF"
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#2a3344] bg-[#11151d] px-2.5 py-2 text-[11px] font-medium text-slate-200 transition hover:border-emerald-500/60 hover:text-white sm:text-xs"
+                    >
+                      <FileDown className="h-3.5 w-3.5 text-emerald-400" />
+                      <span>PDF</span>
+                    </button>
+                    <button
+                      onClick={() => setShareOpen(true)}
+                      title="Compartir vehículo (enlace público o colaborador)"
+                      className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#2a3344] bg-[#11151d] px-2.5 py-2 text-[11px] font-medium text-slate-200 transition hover:border-cyan-500/60 hover:text-white sm:col-span-1 sm:text-xs"
+                    >
+                      <Share2 className="h-3.5 w-3.5 text-cyan-400" />
+                      <span>Compartir</span>
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -1487,7 +1501,7 @@ export function GarageApp() {
               </section>
 
               {/* Vehicle Module Tabs */}
-              <nav className="flex gap-1.5 overflow-x-auto rounded-2xl border border-[#1f2638] bg-[#10141f] p-1.5">
+              <nav className="no-scrollbar flex snap-x gap-1.5 overflow-x-auto rounded-2xl border border-[#1f2638] bg-[#0e1116] p-1.5">
                 {[
                   {
                     id: "checklist" as const,
@@ -1985,6 +1999,71 @@ export function GarageApp() {
           </main>
         )}
       </div>
+
+      {/* Mobile Bottom Navigation Bar */}
+      <nav className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-[#1d232f] bg-[#0a0c10]/95 backdrop-blur-lg md:hidden">
+        <div className="mx-auto grid max-w-lg grid-cols-5 items-center px-2 pt-1.5">
+          <button
+            type="button"
+            onClick={() => setSelectedVehicleId(null)}
+            className={`flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[10px] font-medium transition ${
+              !activeVehicle ? "text-orange-400" : "text-slate-400"
+            }`}
+          >
+            <Car className="h-5 w-5" />
+            <span>Garaje</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setInventoryOpen(true)}
+            className="flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[10px] font-medium text-slate-400 active:text-cyan-400"
+          >
+            <Boxes className="h-5 w-5" />
+            <span>Inventario</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setAddVehicleOpen(true)}
+            className="flex flex-col items-center justify-center"
+            aria-label="Añadir vehículo"
+          >
+            <span className="flex h-11 w-11 -translate-y-2 items-center justify-center rounded-2xl bg-gradient-to-br from-orange-500 to-orange-600 text-white shadow-lg shadow-orange-600/35 ring-4 ring-[#0a0c10]">
+              <Plus className="h-6 w-6" />
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setProfileOpen(true)}
+            className="flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[10px] font-medium text-slate-400 active:text-white"
+          >
+            <User className="h-5 w-5" />
+            <span>Perfil</span>
+          </button>
+
+          {user.role === "admin" ? (
+            <button
+              type="button"
+              onClick={() => setAdminOpen(true)}
+              className="flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[10px] font-medium text-amber-300"
+            >
+              <Shield className="h-5 w-5" />
+              <span>Admin</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[10px] font-medium text-slate-400"
+            >
+              <LogOut className="h-5 w-5" />
+              <span>Salir</span>
+            </button>
+          )}
+        </div>
+      </nav>
 
       {/* Modals & Drawers */}
       <AddVehicleModal

@@ -19,6 +19,10 @@ import {
   Vehicle,
   VehicleSpecsRecord,
 } from "@/types/garage";
+import {
+  saveVehicleModulesCache,
+  sendOrQueueMutation,
+} from "@/lib/offline-modules";
 
 interface VehicleSpecsTabProps {
   vehicle: Vehicle;
@@ -88,20 +92,28 @@ export function VehicleSpecsTab({
     setError(null);
     try {
       const clean = draftEntries.filter((e) => e.label.trim());
-      const res = await fetch(`/api/vehicles/${vehicle.id}/specs`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          entries: clean,
-          sources: specs?.sources ?? [],
-        }),
-      });
-      const data = await res.json();
+      const payload = {
+        entries: clean,
+        sources: specs?.sources ?? [],
+      };
+      const optimistic: VehicleSpecsRecord = {
+        vehicle_id: vehicle.id,
+        entries: clean,
+        sources: payload.sources,
+        updated_at: new Date().toISOString(),
+      };
+      const res = await sendOrQueueMutation<{ specs?: VehicleSpecsRecord }>(
+        `/api/vehicles/${vehicle.id}/specs`,
+        "PUT",
+        payload
+      );
       if (!res.ok) {
-        setError(data.error || "No se pudieron guardar los cambios.");
+        setError("No se pudieron guardar los cambios.");
         return;
       }
-      onSpecsUpdated(data.specs);
+      const saved = res.data?.specs ?? optimistic;
+      onSpecsUpdated(saved);
+      saveVehicleModulesCache(vehicle.id, { specs: saved });
       setEditing(false);
     } finally {
       setSaving(false);
@@ -113,15 +125,17 @@ export function VehicleSpecsTab({
     const next = specs.entries.map((e, i) =>
       i === idx ? { ...e, confidence: "owner_verified" as const } : e
     );
-    const res = await fetch(`/api/vehicles/${vehicle.id}/specs`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ entries: next, sources: specs.sources }),
+    const optimistic: VehicleSpecsRecord = {
+      ...specs,
+      entries: next,
+      updated_at: new Date().toISOString(),
+    };
+    onSpecsUpdated(optimistic);
+    saveVehicleModulesCache(vehicle.id, { specs: optimistic });
+    await sendOrQueueMutation(`/api/vehicles/${vehicle.id}/specs`, "PUT", {
+      entries: next,
+      sources: specs.sources,
     });
-    if (res.ok) {
-      const data = await res.json();
-      onSpecsUpdated(data.specs);
-    }
   }
 
   if (loading) {

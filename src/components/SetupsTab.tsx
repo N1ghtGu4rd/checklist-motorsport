@@ -3,6 +3,10 @@
 import { useState } from "react";
 import { Flag, Loader2, Plus, Sliders, Trash2 } from "lucide-react";
 import { VehicleSetup } from "@/types/garage";
+import {
+  saveVehicleModulesCache,
+  sendOrQueueMutation,
+} from "@/lib/offline-modules";
 
 interface SetupsTabProps {
   vehicleId: string;
@@ -35,26 +39,34 @@ export function SetupsTab({
     if (!name.trim()) return;
     setAdding(true);
     try {
-      const res = await fetch(`/api/vehicles/${vehicleId}/setups`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name,
-          conditions,
-          tire_compound: tireCompound,
-          front_pressure_cold: frontCold,
-          rear_pressure_cold: rearCold,
-          front_pressure_hot: frontHot,
-          rear_pressure_hot: rearHot,
-          front_suspension: frontSusp,
-          rear_suspension: rearSusp,
-          lap_time: lapTime,
-          notes,
-        }),
-      });
+      const payload = {
+        name: name.trim(),
+        conditions,
+        tire_compound: tireCompound.trim(),
+        front_pressure_cold: frontCold.trim(),
+        rear_pressure_cold: rearCold.trim(),
+        front_pressure_hot: frontHot.trim(),
+        rear_pressure_hot: rearHot.trim(),
+        front_suspension: frontSusp.trim(),
+        rear_suspension: rearSusp.trim(),
+        lap_time: lapTime.trim(),
+        notes: notes.trim(),
+      };
+      const tempSetup: VehicleSetup = {
+        ...payload,
+        id: `offline-setup-${crypto.randomUUID()}`,
+        vehicle_id: vehicleId,
+        created_at: new Date().toISOString(),
+      };
+      const res = await sendOrQueueMutation<{ setup?: VehicleSetup }>(
+        `/api/vehicles/${vehicleId}/setups`,
+        "POST",
+        payload
+      );
       if (res.ok) {
-        const { setup } = (await res.json()) as { setup: VehicleSetup };
-        onSetupsChanged([setup, ...setups]);
+        const nextSetups = [res.data?.setup ?? tempSetup, ...setups];
+        onSetupsChanged(nextSetups);
+        saveVehicleModulesCache(vehicleId, { setups: nextSetups });
         setName("");
         setTireCompound("");
         setFrontCold("");
@@ -72,10 +84,15 @@ export function SetupsTab({
   }
 
   async function handleDelete(id: string) {
-    onSetupsChanged(setups.filter((s) => s.id !== id));
-    await fetch(`/api/vehicles/${vehicleId}/setups?setupId=${id}`, {
-      method: "DELETE",
-    });
+    const nextSetups = setups.filter((s) => s.id !== id);
+    onSetupsChanged(nextSetups);
+    saveVehicleModulesCache(vehicleId, { setups: nextSetups });
+    if (!id.startsWith("offline-")) {
+      await sendOrQueueMutation(
+        `/api/vehicles/${vehicleId}/setups?setupId=${id}`,
+        "DELETE"
+      );
+    }
   }
 
   return (

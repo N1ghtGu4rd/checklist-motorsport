@@ -20,6 +20,11 @@ import {
 } from "lucide-react";
 import { exportInventoryToExcel } from "@/lib/export-excel";
 import {
+  loadInventoryCache,
+  saveInventoryCache,
+  sendOrQueueMutation,
+} from "@/lib/offline-modules";
+import {
   INVENTORY_CATEGORY_META,
   InventoryCategory,
   InventoryItem,
@@ -63,14 +68,31 @@ export function GarageInventoryModal({
   const [adding, setAdding] = useState(false);
 
   const loadInventory = useCallback(async () => {
-    setLoading(true);
+    // Immediately hydrate from local cache so offline opening is instant
+    const cached = loadInventoryCache();
+    if (cached) {
+      setItems(cached.items ?? []);
+      setVehicleParts(cached.vehicleParts ?? []);
+    }
+
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      setLoading(false);
+      return;
+    }
+
+    if (!cached) setLoading(true);
     try {
       const res = await fetch("/api/inventory");
       if (res.ok) {
         const data = await res.json();
-        setItems(data.items ?? []);
-        setVehicleParts(data.vehicleParts ?? []);
+        const nextItems = data.items ?? [];
+        const nextParts = data.vehicleParts ?? [];
+        setItems(nextItems);
+        setVehicleParts(nextParts);
+        saveInventoryCache({ items: nextItems, vehicleParts: nextParts });
       }
+    } catch {
+      // Keep cached values if offline
     } finally {
       setLoading(false);
     }
@@ -114,22 +136,30 @@ export function GarageInventoryModal({
     if (!name.trim()) return;
     setAdding(true);
     try {
-      const res = await fetch("/api/inventory", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name,
-          category,
-          quantity: Number(quantity) || 0,
-          unit,
-          min_quantity: Number(minQuantity) || 0,
-          location,
-          notes,
-        }),
-      });
+      const payload = {
+        name: name.trim(),
+        category,
+        quantity: Number(quantity) || 0,
+        unit,
+        min_quantity: Number(minQuantity) || 0,
+        location: location.trim(),
+        notes: notes.trim(),
+      };
+      const tempItem: InventoryItem = {
+        ...payload,
+        id: `offline-inv-${crypto.randomUUID()}`,
+        updated_at: new Date().toISOString(),
+      };
+      const res = await sendOrQueueMutation<{ item?: InventoryItem }>(
+        "/api/inventory",
+        "POST",
+        payload
+      );
       if (res.ok) {
-        const { item } = (await res.json()) as { item: InventoryItem };
-        setItems((prev) => [item, ...prev]);
+        const finalItem = res.data?.item ?? tempItem;
+        const nextItems = [finalItem, ...items];
+        setItems(nextItems);
+        saveInventoryCache({ items: nextItems, vehicleParts });
         setName("");
         setQuantity("1");
         setLocation("");
@@ -143,37 +173,49 @@ export function GarageInventoryModal({
   async function adjustQuantity(item: InventoryItem, delta: number) {
     const step = item.unit === "L" || item.unit === "kg" ? delta * 0.5 : delta;
     const nextQty = Math.max(0, Math.round((item.quantity + step) * 100) / 100);
-    setItems((prev) =>
-      prev.map((x) => (x.id === item.id ? { ...x, quantity: nextQty } : x))
+    const nextItems = items.map((x) =>
+      x.id === item.id ? { ...x, quantity: nextQty } : x
     );
-    await fetch("/api/inventory", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ itemId: item.id, quantity: nextQty }),
-    });
+    setItems(nextItems);
+    saveInventoryCache({ items: nextItems, vehicleParts });
+
+    if (!item.id.startsWith("offline-")) {
+      await sendOrQueueMutation("/api/inventory", "PATCH", {
+        itemId: item.id,
+        quantity: nextQty,
+      });
+    }
   }
 
   async function handleDelete(itemId: string) {
-    setItems((prev) => prev.filter((x) => x.id !== itemId));
-    await fetch(`/api/inventory?itemId=${itemId}`, { method: "DELETE" });
+    const nextItems = items.filter((x) => x.id !== itemId);
+    setItems(nextItems);
+    saveInventoryCache({ items: nextItems, vehicleParts });
+
+    if (!itemId.startsWith("offline-")) {
+      await sendOrQueueMutation(`/api/inventory?itemId=${itemId}`, "DELETE");
+    }
   }
 
   async function handleUpdatePartStatus(
     part: InventoryVehiclePart,
     nextStatus: "in_garage" | "installed"
   ) {
-    if (nextStatus === "installed") {
-      setVehicleParts((prev) => prev.filter((p) => p.id !== part.id));
-    } else {
-      setVehicleParts((prev) =>
-        prev.map((p) => (p.id === part.id ? { ...p, status: nextStatus } : p))
-      );
+    const nextParts =
+      nextStatus === "installed"
+        ? vehicleParts.filter((p) => p.id !== part.id)
+        : vehicleParts.map((p) =>
+            p.id === part.id ? { ...p, status: nextStatus } : p
+          );
+    setVehicleParts(nextParts);
+    saveInventoryCache({ items, vehicleParts: nextParts });
+
+    if (!part.id.startsWith("offline-")) {
+      await sendOrQueueMutation(`/api/vehicles/${part.vehicle_id}/parts`, "PATCH", {
+        partId: part.id,
+        status: nextStatus,
+      });
     }
-    await fetch(`/api/vehicles/${part.vehicle_id}/parts`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ partId: part.id, status: nextStatus }),
-    });
   }
 
   const showInGarage = viewFilter === "all" || viewFilter === "in_garage";
@@ -181,8 +223,8 @@ export function GarageInventoryModal({
   const showConsumables = viewFilter === "all" || viewFilter === "consumables";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
-      <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#232b38] bg-[#0e1116] shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-0 backdrop-blur-sm sm:items-center sm:p-4">
+      <div className="flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-t-3xl border border-[#232b38] bg-[#0e1116] shadow-2xl sm:rounded-2xl">
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#202733] px-6 py-4">
           <div className="flex items-center gap-2.5">
